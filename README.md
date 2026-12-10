@@ -42,12 +42,6 @@ Use Windows x64 with Codex Desktop, the Codex CLI on your PATH, and a local NTFS
 
 Upgrading from a preview? Run `codex plugin marketplace upgrade oedipus`, then `codex plugin add childfix@oedipus`, and reopen **Set up**. The Installed tab should show **0.3.0**. Profiles using native v0.1 histories require **All chats** for stock Desktop.
 
-## What we measured
-
-On one Windows installation, **21 existing child chats matched their pre-migration SHA-256 hashes byte for byte**. Those files held **387.2 MiB** of history with **179.0 MiB** of distinct uncompressed blocks. For 12 children spawned later, **183.2 MiB** of history contained **31.2 MiB** of distinct blocks. SQLite indexes and compression affect the final disk footprint.
-
-In the same workload, median first-request input was **156,090 tokens before** and **164,111 after**. The sample showed no reduction in model context. The controlled Windows trial also verified that children and a manual fork could resume with their inherited text. [Measurements, sample sizes and reproduction](docs/measurements.md)
-
 ## Architecture
 
 ```mermaid
