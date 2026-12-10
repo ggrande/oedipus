@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
-$cli = (Get-Command codex.exe -CommandType Application | Select-Object -First 1).Source
+. (Join-Path $PSScriptRoot 'Compatibility.ps1')
+$cli = Get-ChildFixCli
 $process = New-Object Diagnostics.Process
 $process.StartInfo = New-Object Diagnostics.ProcessStartInfo $cli, 'app-server'
 $process.StartInfo.UseShellExecute = $false

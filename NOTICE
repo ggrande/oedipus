@@ -7,3 +7,8 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 The Oedipus v0.1.0 release includes the independent Codex build and its notices.
 This plugin release includes the PowerShell compatibility manager and test fixtures.
+
+The shared storage preview bundles mfusepy 3.2.0. Copyright 2012 Giorgos Verigakis,
+2012 Terence Honles and 2024 Maximilian Knespel. The ISC license text is included
+in the wheel at mfusepy-3.2.0.dist-info/licenses/LICENSE. WinFsp is installed
+separately. The migration reader supports the Oedipus v0.1.0 Steward CAS format.
