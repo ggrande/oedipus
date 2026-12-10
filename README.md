@@ -1,12 +1,24 @@
 # Oedipus ChildFix
 
-ChildFix is a Windows Codex Desktop plugin for checking child-history storage compatibility after Desktop updates. The preview includes a PowerShell installer, a signed compatibility catalog, a per-user update task and a launcher for an existing verified v0.1 installation. It uses the installed Codex CLI and Windows PowerShell 5.1. No Rust toolchain, cloud build, or administrator account is required.
+ChildFix shares repeated history bytes across Codex chats on Windows. This preview branch includes a local storage provider and a disposable trial. The marketplace plugin on `main` handles compatibility checks and updates.
 
-**Current coverage:** Desktop 26.1201.5006.0 with backend 0.174.0-alpha.17 is recognized as stock. This release has no verified Frida storage adapter for that backend. Installing the plugin on that build enables compatibility checks. It does not deduplicate chats on that build.
+## Try it with disposable chats
 
-## Install
+Use Windows x64 with Codex Desktop, 64-bit CPython 3.13 or later, WinFsp, and an available drive letter between K: and Z:. The commands below use Git. [Python for Windows](https://www.python.org/downloads/windows/) · [WinFsp installer](https://winfsp.dev/rel/)
 
-The [shared rollout storage preview](plugins/childfix/storage/README.md) in this branch adds a local filesystem provider and a verified rolling migration for existing chats. Activation is a separate, explicit operation. The published plugin channel continues to manage the compatibility checks described below.
+~~~powershell
+git clone --single-branch --branch codex/shared-rollout-storage https://github.com/ggrande/oedipus.git
+cd oedipus
+python -u .\tests\shared_storage.py
+~~~
+
+The terminal shows the backend version, mounting, chat creation, fresh-process resumes, shared bytes and restart verification. The trial creates four synthetic chats in each history mode using a temporary profile and a loopback model. The last line starts with **Preview passed** when all checks succeed. Your usual Desktop session can stay open.
+
+The shared store has completed a live cutover on Windows Desktop 26.1201.5006.0 with backend 0.174.0-alpha.17. Migrating personal histories is a separate operator procedure. It reclaims originals after verification, and exporting a full copy later requires disk space. [Live migration and terminal monitoring](plugins/childfix/storage/README.md)
+
+## Install the compatibility plugin
+
+The plugin checks the installed Desktop build against a signed catalog and can launch a verified v0.1 installation. Installing it on the tested stock backend enables the compatibility checks. Shared storage uses the separate provider in this preview.
 
 Run this line in PowerShell:
 
@@ -40,4 +52,4 @@ On a matching v0.1 backend, ChildFix checks the existing patched executable and 
 2. For an existing adapter, update `catalog.json` with the tested compatibility data and increase `revision`. For a new adapter implementation, publish the new plugin version and generation to `main` first. Point `pluginCommit` in the next catalog at that full commit and increase `pluginGeneration`. The updater verifies the published and checked-out marketplace commit and uses Codex's own plugin installer. The catalog has no executable commands or arbitrary download URLs.
 3. On the publisher's Windows account, run `.\tools\Sign-Catalog.ps1`, then `.\tests\catalog.ps1`. Publish the source catalog and `plugins/childfix/catalog.signed.json` together to the `codex/childfix-plugin` distribution branch. Consumers verify the signature before accepting a revision. The publisher's private key is in the Windows current-user cryptographic key container named `ggrande-oedipus-catalog-v1`. Back up that key through your Windows key-management process. Rotating it requires a plugin update.
 
-The v0.1 release contains the earlier native implementation and its third-party notices. This preview distributes PowerShell and metadata.
+The v0.1 release contains the earlier native implementation and its third-party notices.

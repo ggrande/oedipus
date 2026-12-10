@@ -55,8 +55,10 @@ def test(binary, port, request_uac):
         with closing(Store(directory)) as store:
             migrate.run(store,home,detached,migrate.inventory(detached),reclaim=True)
         with mounted(root):
+            counts = []
             with patch.object(cutover,"offline"):
-                cutover.activate(home,directory)
+                cutover.activate(home,directory,lambda n,total: counts.append((n,total)))
+            assert counts == [(i,4) for i in range(1,5)]
             check_resumes(binary,home)
             smoke.run(binary,home,port,False,"paginated",[str(binary),"app-server"],archive_roundtrip=True)
 

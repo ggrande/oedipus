@@ -10,6 +10,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import tempfile
+import time
 
 from migrate import (CONTROL, GUARD, ROOTS, buffers, digest_stream, history, inventory,
                      load_plan, locked_source, physical, verify)
@@ -31,6 +32,15 @@ def offline():
 
 def volume_root(directory):
     return Path(volume_name(directory) + "/")
+
+
+def wait_provider(directory, up):
+    root = volume_root(directory)
+    for _ in range(120):
+        if all((root/name).is_dir() == up for name in ROOTS):
+            return
+        time.sleep(.5)
+    raise TimeoutError("Private rollout provider did not change state")
 
 
 def files_digest(home, root, progress=None):
@@ -191,7 +201,7 @@ def prepare(home, directory, progress=None):
         check_guard(src)
 
 
-def activate(home, directory):
+def activate(home, directory, progress=None):
     plan = load_plan(home,directory)
     database = directory/"rollouts.sqlite"
     with closing(sqlite3.connect(database.as_uri()+"?mode=ro",uri=True)) as db:
@@ -203,14 +213,17 @@ def activate(home, directory):
         raise ValueError("A detached source changed after the inventory was sealed")
     root = volume_root(directory)
     # Confirm that the mounted view also exposes precisely the sealed file set.
-    seen = {}
-    for _,rel in inventory(root):
+    mounted = inventory(root)
+    if {str(rel) for _,rel in mounted} != actual.keys():
+        raise ValueError("Mounted file inventory differs from the sealed inventory")
+    for index, (_,rel) in enumerate(mounted,1):
+        expected = bytes.fromhex(actual[str(rel)][1])
         with (root/rel).open("rb") as f:
-            seen[str(rel)] = digest_stream(buffers(f)).hex()
-    if seen != {rel: pair[1] for rel,pair in actual.items()}:
-        raise ValueError("Mounted histories differ from the sealed inventory")
-    for rel, (_, digest) in actual.items():
-        verify(database,rel,bytes.fromhex(digest))
+            if digest_stream(buffers(f)) != expected:
+                raise ValueError("Mounted history differs from the sealed inventory")
+        verify(database,rel,expected)
+        if progress:
+            progress(index,len(mounted))
     pending = switch_links(home/CONTROL,root)
     for name in ROOTS:
         live = home/name
@@ -247,6 +260,8 @@ if __name__ == "__main__":
     if directory.is_relative_to(home) or home.is_relative_to(directory):
         parser.error("Keep the private store outside the Codex profile")
     if args.action == "links":
+        print("Waiting for the local rollout volume before checking the directory links.",flush=True)
+        wait_provider(directory,True)
         prepare_links(home,directory,args.request_uac)
     else:
         offline()

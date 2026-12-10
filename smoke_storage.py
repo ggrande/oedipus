@@ -213,7 +213,7 @@ def run(binary, home, port, patched, mode, server_command=None, archive_roundtri
                    for digest in common)
     if not patched:
         copies = sum(PREFIX in path.read_text(encoding="utf-8") for path in siblings)
-        print(f"{mode}: {copies}/{len(siblings)} child files contain the inherited fixture literally")
+        print(f"{mode}: Codex can read the inherited text in {copies}/{len(siblings)} child histories")
     for thread_id in [*child_ids, fork_id]:
         result = subprocess.run(
             [str(binary), "exec", "resume", "--skip-git-repo-check", "--json",
@@ -223,7 +223,7 @@ def run(binary, home, port, patched, mode, server_command=None, archive_roundtri
         if result.returncode or 'Inherited fixture present.' not in result.stdout:
             raise AssertionError(f"{mode} cold resume failed for {thread_id}: "
                                  f"{result.stderr[-600:]} {result.stdout[-600:]}")
-    print(f"{mode}: two sub-agents and manual fork cold-resumed with inherited context, CAS={patched}")
+    print(f"{mode}: two sub-agents and the manual fork reopened with inherited context")
     return {"parent": parent_id, "fork": fork_id}
 
 

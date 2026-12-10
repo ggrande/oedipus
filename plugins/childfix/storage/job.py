@@ -21,15 +21,6 @@ def provider(action):
                     action], check=True,timeout=90)
 
 
-def wait_provider(directory, up):
-    root = cutover.volume_root(directory)
-    for _ in range(120):
-        if all((root/name).is_dir() for name in migrate.ROOTS) == up:
-            return
-        time.sleep(.5)
-    raise TimeoutError("Private rollout provider did not change state")
-
-
 class Status:
     def __init__(self, path):
         self.path = path
@@ -62,14 +53,15 @@ def execute(home, directory, status):
             break
         except cutover.DesktopRunning:
             time.sleep(4)
+    status.set("starting_provider")
     provider("Start")
-    wait_provider(directory,True)
+    cutover.wait_provider(directory,True)
     if not any((home/name).is_junction() for name in migrate.ROOTS):
         status.set("verifying_originals")
         cutover.prepare(home,directory,status.count)
         status.set("stopping_provider_for_import")
         provider("Stop")
-        wait_provider(directory,False)
+        cutover.wait_provider(directory,False)
         detached = home/migrate.CONTROL/"originals"
         files = migrate.inventory(detached)
         status.set("migrating_verified_files",completed=0,total=len(files))
@@ -77,9 +69,9 @@ def execute(home, directory, status):
             migrate.run(store, home, detached, files, reclaim=True, progress=status.count)
         status.set("starting_provider")
         provider("Start")
-        wait_provider(directory,True)
+        cutover.wait_provider(directory,True)
     status.set("verifying_mounted_histories")
-    cutover.activate(home,directory)
+    cutover.activate(home,directory,status.count)
     status.set("complete",files=len(migrate.load_plan(home,directory)["files"]))
 
 

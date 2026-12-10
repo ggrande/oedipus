@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$Store,
     [Parameter(Mandatory)][switch]$ReclaimVerified,
     [string]$Dependencies,
-    [string]$ReopenAppId
+    [string]$ReopenAppId,
+    [switch]$NoWait
 )
 $ErrorActionPreference = 'Stop'
 if (!$ReclaimVerified) { throw 'Explicit verified-source reclamation is required.' }
@@ -50,5 +51,10 @@ $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -Run
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $sid
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 [void](Register-ScheduledTask -TaskName $taskName -Action $run -Principal $principal -Settings $settings -Trigger $trigger -Force)
+$started = [DateTimeOffset]::UtcNow
 Start-ScheduledTask -TaskName $taskName
 Write-Output (Join-Path $control 'status.json')
+if (!$NoWait -and [Environment]::UserInteractive -and ![Console]::IsOutputRedirected) {
+    Write-Host 'Following migration progress. Ctrl+C closes the display and the worker continues.'
+    & (Join-Path $PSScriptRoot 'Watch-Migration.ps1') -ProfilePath $profileDir -StartedAfter $started
+}

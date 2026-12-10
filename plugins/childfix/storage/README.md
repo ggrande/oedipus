@@ -33,7 +33,15 @@ After explicitly choosing reclamation without a full rollback copy, queue the in
 
 ~~~powershell
 .\Queue.ps1 -ProfilePath $profileDir -Store $storeDir -ReclaimVerified
-Get-Content -LiteralPath (Join-Path $profileDir '.childfix-cutover\status.json')
+~~~
+
+An interactive PowerShell terminal follows the background worker automatically. It shows the current phase and file counts during source checks, migration and final mounted verification. Use a terminal outside Codex to keep the display open when you quit Desktop. Ctrl+C detaches the display. The scheduled worker continues.
+
+Pass `-NoWait` to queue and return immediately. To reconnect from this directory, or to check a completed run, use the read-only monitor:
+
+~~~powershell
+.\Watch-Migration.ps1 -ProfilePath $profileDir
+.\Watch-Migration.ps1 -ProfilePath $profileDir -Once
 ~~~
 
 The provider and migration task use limited permissions and pin a hash-verified local copy of their runtime outside the plugin cache. After successful activation the provider starts at sign-in. The updater on the release channel continues its normal signed compatibility checks. Promotion of new provider code into an active store requires a verified offline upgrade. User history stays on the device.
