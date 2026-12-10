@@ -12,7 +12,6 @@ ChildFix saves disk space when Codex chats fork or spawn agents. Windows Desktop
 <summary>Contents</summary>
 
 - [Getting started](#getting-started)
-- [What we measured](#what-we-measured)
 - [Architecture](#architecture)
 - [Usage and progress](#usage-and-progress)
 - [Compatibility and updates](#compatibility-and-updates)
