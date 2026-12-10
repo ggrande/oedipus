@@ -93,7 +93,8 @@ wire_api = "responses"
 ''', encoding="utf-8")
 
 
-def run(binary, home, port, patched, mode, server_command=None):
+def run(binary, home, port, patched, mode, server_command=None, archive_roundtrip=False):
+    existing = set((home/"sessions").rglob("rollout-*.jsonl"))
     if server_command is None:
         write_config(home, port)
         server_command = [str(binary), "app-server"]
@@ -161,6 +162,11 @@ def run(binary, home, port, patched, mode, server_command=None):
                 child_ids.append(completion["params"]["threadId"])
             fork = rpc("thread/fork", {"threadId": parent_id, "excludeTurns": True}, 5)["thread"]
             fork_id = fork["id"]
+            if archive_roundtrip:
+                rpc("thread/archive", {"threadId": fork_id}, 6)
+                archived = list((home / "archived_sessions").glob(f"*{fork_id}*"))
+                assert len(archived) == 1, "Archived fork missing from storage"
+                rpc("thread/unarchive", {"threadId": fork_id}, 7)
         except BaseException:
             stderr.seek(0)
             print(stderr.read()[-1200:])
@@ -174,7 +180,7 @@ def run(binary, home, port, patched, mode, server_command=None):
                 process.kill()
                 process.wait(timeout=5)
 
-    paths = sorted((home / "sessions").rglob("rollout-*.jsonl"))
+    paths = sorted(set((home / "sessions").rglob("rollout-*.jsonl")) - existing)
     parent_path = next(path for path in paths if parent_id in path.name)
     assert PREFIX in parent_path.read_text(encoding="utf-8")
     fork_path = next(path for path in paths if fork_id in path.name)

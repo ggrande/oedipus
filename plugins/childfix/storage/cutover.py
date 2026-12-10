@@ -1,0 +1,254 @@
+"""Prepare and activate a cold cutover between local Codex rollout directories."""
+import argparse
+import _winapi
+from contextlib import closing
+import csv
+import io
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import tempfile
+
+from migrate import (CONTROL, GUARD, ROOTS, buffers, digest_stream, history, inventory,
+                     load_plan, locked_source, physical, verify)
+from store import volume_name
+
+
+class DesktopRunning(RuntimeError):
+    pass
+
+
+def offline():
+    output = subprocess.check_output(["tasklist.exe","/fo","csv","/nh"], encoding="mbcs")
+    rows = list(csv.reader(io.StringIO(output)))
+    if not rows or not any(len(row) >= 5 for row in rows):
+        raise RuntimeError("Could not check running Windows processes")
+    if any(row and row[0].lower() in ("codex.exe","chatgpt.exe","codex-app-server.exe") for row in rows):
+        raise DesktopRunning("Quit Codex Desktop and Codex CLI before the cold cutover")
+
+
+def volume_root(directory):
+    return Path(volume_name(directory) + "/")
+
+
+def files_digest(home, root, progress=None):
+    result = {}
+    files = inventory(root)
+    for index, (_, rel) in enumerate(files,1):
+        path = root / rel
+        with locked_source(path, False) as stream:
+            raw = digest_stream(buffers(stream))
+            logical = digest_stream(history(stream, path, home))
+        result[str(rel)] = [raw.hex(), logical.hex()]
+        if progress:
+            progress(index,len(files))
+    return result
+
+
+def write_plan(plan_path, plan):
+    with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=plan_path.parent,delete=False) as tmp:
+        json.dump(plan,tmp)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+    try:
+        os.rename(tmp.name, plan_path)  # Windows refuses to overwrite an existing plan.
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def check_link(path, target):
+    if not path.is_symlink() or path.resolve(strict=True) != target.resolve(strict=True):
+        raise ValueError(f"Unexpected directory link at {path}")
+
+
+def link_pair(links, volume, request_uac):
+    pending = [(links/name,volume/name) for name in ROOTS]
+    try:
+        for link,target in pending:
+            if os.path.lexists(link):
+                check_link(link,target)
+            else:
+                link.symlink_to(target,target_is_directory=True)
+        return
+    except OSError as exc:
+        if exc.winerror != 1314 or not request_uac:
+            raise
+    account = subprocess.check_output(["whoami.exe","/user","/fo","csv","/nh"],text=True)
+    sid = next(csv.reader(account.splitlines()))[1]
+    subprocess.run(["icacls.exe",str(links),"/grant",f"*{sid}:(OI)(CI)F"],check=True,capture_output=True)
+    # Elevate only the built-in link creation commands, never Python or repository code.
+    commands = []
+    for link,target in pending:
+        if os.path.lexists(link):
+            check_link(link,target)
+            continue
+        if any(ch in str(link)+str(target) for ch in '"%&^!|<>\r\n'):
+            raise ValueError("Unsupported shell metacharacter in link path")
+        commands.append(f'mklink /D "{link}" "{target}"')
+    arguments = '/d /v:off /c ' + " && ".join(commands)
+    ps = "$p=Start-Process -Verb RunAs -WindowStyle Hidden -Wait -PassThru -FilePath ([IO.Path]::Combine([Environment]::SystemDirectory,'cmd.exe')) -ArgumentList '" + arguments.replace("'","''") + "'; exit $p.ExitCode"
+    powershell = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    subprocess.run([str(powershell),"-NoProfile","-Command",ps],check=True,timeout=180)
+    for link,target in pending:
+        check_link(link,target)
+
+
+def check_guard(path):
+    physical(path)
+    if not path.is_file() or path.stat().st_size != len(GUARD) or path.read_bytes() != GUARD:
+        raise ValueError(f"Unexpected occupant at {path}")
+
+
+def place_guard(control, path):
+    with tempfile.NamedTemporaryFile(dir=control,delete=False) as tmp:
+        tmp.write(GUARD)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+    try:
+        os.rename(tmp.name,path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def switch_links(control, root):
+    # Elevated symbolic links can be administrator-owned. A user-owned junction
+    # to each local link can be renamed into place under the normal Desktop token.
+    pending = control/"switch"
+    pending.mkdir(exist_ok=True)
+    physical(pending)
+    for name in ROOTS:
+        target = control/"links"/name
+        check_link(target, root/name)
+        alias = pending/name
+        if not os.path.lexists(alias):
+            _winapi.CreateJunction(str(target),str(alias))
+        if not alias.is_junction() or alias.resolve(strict=True) != (root/name).resolve(strict=True):
+            raise ValueError("Pending rollout junction points at a different store")
+    return pending
+
+
+def prepare_links(home, directory, request_uac=False):
+    root = volume_root(directory)
+    control = home / CONTROL
+    control.mkdir(exist_ok=True)
+    physical(control)
+    originals, links = control/"originals", control/"links"
+    for folder in (originals,links):
+        folder.mkdir(exist_ok=True)
+        physical(folder)
+    for name in ROOTS:
+        target, link = root/name, links/name
+        if not target.is_dir():
+            raise ValueError("Initialize the staging store and start its private volume first")
+    link_pair(links,root,request_uac)
+    pending = switch_links(control,root)
+    # Exercise a write, cross-directory rename, read, and delete through the final layout.
+    probe = pending/ROOTS[0]/".childfix-cutover-probe"
+    moved = pending/ROOTS[1]/probe.name
+    for path in (probe,moved):
+        if os.path.lexists(path):
+            if path.stat().st_size > len(GUARD) or not GUARD.startswith(path.read_bytes()):
+                raise ValueError("Unexpected contents at reserved probe path")
+            path.unlink()
+    try:
+        with probe.open("xb") as file:
+            file.write(GUARD)
+            file.flush()
+            os.fsync(file.fileno())
+        probe.rename(moved)
+        if moved.read_bytes() != GUARD:
+            raise OSError("Directory-link round trip failed")
+    finally:
+        probe.unlink(missing_ok=True)
+        moved.unlink(missing_ok=True)
+
+
+def prepare(home, directory, progress=None):
+    prepare_links(home,directory)
+    control = home/CONTROL
+    planfile = control/"plan.json"
+    originals = control/"originals"
+    if planfile.exists():
+        load_plan(home,directory)
+    else:
+        if any(originals.iterdir()):
+            raise ValueError("Unexpected detached data before sealing the cutover plan")
+        plan = dict(version=1, home=str(home), store=str(directory), files=files_digest(home,home,progress))
+        write_plan(planfile,plan)
+    offline()
+    for name in ROOTS:
+        src, dest = home/name, originals/name
+        if not dest.exists():
+            physical(src)
+            if not src.is_dir():
+                raise ValueError("Missing rollout directory")
+            src.rename(dest)
+        physical(dest)
+        if not os.path.lexists(src):
+            place_guard(control,src)
+        check_guard(src)
+
+
+def activate(home, directory):
+    plan = load_plan(home,directory)
+    database = directory/"rollouts.sqlite"
+    with closing(sqlite3.connect(database.as_uri()+"?mode=ro",uri=True)) as db:
+        actual = {p:[raw.hex(),logical.hex()] for p,raw,logical in db.execute("SELECT path,raw,logical FROM imports")}
+    if actual != plan["files"]:
+        raise ValueError("Staged inventory differs from the full sealed inventory")
+    detached = physical(physical(home/CONTROL)/"originals")
+    if any(actual.get(key) != pair for key,pair in files_digest(home,detached).items()):
+        raise ValueError("A detached source changed after the inventory was sealed")
+    root = volume_root(directory)
+    # Confirm that the mounted view also exposes precisely the sealed file set.
+    seen = {}
+    for _,rel in inventory(root):
+        with (root/rel).open("rb") as f:
+            seen[str(rel)] = digest_stream(buffers(f)).hex()
+    if seen != {rel: pair[1] for rel,pair in actual.items()}:
+        raise ValueError("Mounted histories differ from the sealed inventory")
+    for rel, (_, digest) in actual.items():
+        verify(database,rel,bytes.fromhex(digest))
+    pending = switch_links(home/CONTROL,root)
+    for name in ROOTS:
+        live = home/name
+        if live.is_junction():
+            if live.resolve(strict=True) != (root/name).resolve(strict=True):
+                raise ValueError("Live rollout junction points at a different store")
+        else:
+            if os.path.lexists(live):
+                check_guard(live)
+    offline()
+    for name in ROOTS:
+        live = home/name
+        if not live.is_junction():
+            live.unlink(missing_ok=True)
+            try:
+                (pending/name).rename(live)
+            except OSError:
+                if not os.path.lexists(live):
+                    place_guard(home/CONTROL,live)
+                raise
+        if live.resolve(strict=True) != (root/name).resolve(strict=True):
+            raise ValueError("Activated junction points at a different store")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action",choices=("links","prepare","activate"))
+    parser.add_argument("--request-uac",action="store_true",help="Request Windows approval for the two local directory links")
+    parser.add_argument("home",type=Path)
+    parser.add_argument("store",type=Path)
+    args = parser.parse_args()
+    home = args.home.resolve(strict=True)
+    directory = args.store.resolve(strict=True)
+    if directory.is_relative_to(home) or home.is_relative_to(directory):
+        parser.error("Keep the private store outside the Codex profile")
+    if args.action == "links":
+        prepare_links(home,directory,args.request_uac)
+    else:
+        offline()
+        (prepare if args.action == "prepare" else activate)(home,directory)
+    print(f"Cutover {args.action} completed")

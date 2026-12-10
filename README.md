@@ -6,6 +6,8 @@ ChildFix is a Windows Codex Desktop plugin for checking child-history storage co
 
 ## Install
 
+The [shared rollout storage preview](plugins/childfix/storage/README.md) in this branch adds a local filesystem provider and a verified rolling migration for existing chats. Activation is a separate, explicit operation. The published plugin channel continues to manage the compatibility checks described below.
+
 Run this line in PowerShell:
 
 ~~~powershell
