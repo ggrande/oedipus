@@ -32,8 +32,14 @@ if (!$commit) { throw 'No published generation to test' }
 Sync-ChildFixPlugin (Get-Command codex.exe).Source $commit
 """
     run("powershell.exe","-NoProfile","-Command",cmd)
-    assert installed()==[("0.2.0-preview.2",True)],installed()
+    version=json.loads(Path("plugins/childfix/.codex-plugin/plugin.json").read_text())["version"]
+    assert installed()==[(version,True)],installed()
+    plugin = Path(tmp, "plugins", "cache", "oedipus", "childfix", version)
+    manifest = json.loads((plugin / ".codex-plugin/plugin.json").read_text())
+    assert (plugin / manifest["extensions"]["com.openai"]["onboardingSkill"]).is_file()
+    setup = json.loads(run("powershell.exe", "-NoProfile", "-File", str(plugin / "Get-HookSetup.ps1")))
+    assert setup["hook"] == "untrusted", setup
     run("codex","plugin","remove","childfix@oedipus")
     run("codex","plugin","marketplace","remove","oedipus")
-    print("GitHub install, signed catalog verification, preview.1 to preview.2 update and removal passed.")
+    print(f"GitHub install, signed catalog verification, preview.1 to {version} update and removal passed.")
 

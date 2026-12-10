@@ -1,14 +1,16 @@
 [CmdletBinding()]
-param([Parameter(Position=0)][ValidateSet('Install','Status','Refresh','Uninstall')][string]$Action='Status')
+param([Parameter(Position=0)][ValidateSet('Install','Setup','Status','Refresh','Uninstall')][string]$Action='Status')
 $ErrorActionPreference = 'Stop'
 $cli = (Get-Command codex.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 if ($Action -eq 'Install') {
-    & $cli plugin marketplace add ggrande/oedipus --ref main
+    $market = & $cli plugin marketplace add ggrande/oedipus --ref main --json
     if ($LASTEXITCODE -ne 0) { throw 'Marketplace installation failed.' }
+    if (($market | Out-String | ConvertFrom-Json).alreadyAdded) {
+        & $cli plugin marketplace upgrade oedipus
+        if ($LASTEXITCODE -ne 0) { throw 'Marketplace refresh failed.' }
+    }
     & $cli plugin add childfix@oedipus
     if ($LASTEXITCODE -ne 0) { throw 'Plugin installation failed.' }
-    Write-Output 'Open Settings > Hooks in Codex Desktop and review the ChildFix hook to enable periodic repair.'
-    return
 }
 $raw = & $cli plugin list --marketplace oedipus --json
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the installed ChildFix plugin.' }
@@ -33,6 +35,11 @@ if ($Action -eq 'Uninstall') {
         & $cli plugin marketplace remove oedipus
         if ($LASTEXITCODE -ne 0) { throw 'Marketplace removal failed.' }
     }
+    return
+}
+if ($Action -in 'Install','Setup') {
+    if ($installed.Count -ne 1 -or !$installed[0].enabled) { throw 'Enable ChildFix before running setup.' }
+    & (Join-Path (Split-Path $runner) 'Get-HookSetup.ps1')
     return
 }
 if (!(Test-Path -LiteralPath $runner)) { throw 'ChildFix is not installed in this Codex profile.' }

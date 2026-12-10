@@ -12,12 +12,13 @@ Run this line in PowerShell:
 codex plugin marketplace add ggrande/oedipus --ref main; if ($LASTEXITCODE -eq 0) { codex plugin add childfix@oedipus }
 ~~~
 
-In Codex Desktop, open **Settings > Hooks**, review the ChildFix hook and start or resume a chat. Its first trusted run registers a limited-permission Windows task for the current user. The task checks every two days while the user is signed in and catches up after a missed run. Codex may require a new review if an update changes the bundled hook code. [Codex hook trust](https://learn.chatgpt.com/docs/hooks#plugin-bundled-hooks)
+Codex installs the ChildFix session-start hook with the plugin. Choose **Set up** on the plugin in Desktop to check its status. The PowerShell installer runs the same check automatically. If review is pending, open **Settings > Hooks**, review ChildFix, then start or resume a chat. Its first trusted run registers a limited-permission Windows task for the current user. That task checks every two days while the user is signed in and catches up after a missed run. Codex may require a new review when bundled hook code changes. [Codex hook trust](https://learn.chatgpt.com/docs/hooks#plugin-bundled-hooks)
 
 From a checkout of this release, Windows PowerShell also supports:
 
 ~~~powershell
 .\ChildFix.ps1 Install
+.\ChildFix.ps1 Setup
 .\ChildFix.ps1 Status
 .\ChildFix.ps1 Refresh
 .\ChildFix.ps1 Uninstall
