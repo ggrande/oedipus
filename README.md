@@ -1,12 +1,25 @@
 <a id="readme-top"></a>
 
-<p align="center"><img src="docs/assets/oedipus.jpg" width="520" alt="Oedipus"></p>
+<p align="center">
+  <a href="https://github.com/ggrande/oedipus/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/ggrande/oedipus?style=for-the-badge&amp;label=Contributors&amp;color=00875f"></a>
+  <a href="https://github.com/ggrande/oedipus/forks"><img alt="Forks" src="https://img.shields.io/github/forks/ggrande/oedipus?style=for-the-badge&amp;label=Forks&amp;color=156692"></a>
+  <a href="https://github.com/ggrande/oedipus/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/ggrande/oedipus?style=for-the-badge&amp;label=Stars&amp;color=156692"></a>
+  <a href="https://github.com/ggrande/oedipus/issues"><img alt="Open issues" src="https://img.shields.io/github/issues/ggrande/oedipus?style=for-the-badge&amp;label=Open%20issues&amp;color=936200"></a>
+  <a href="https://github.com/ggrande/oedipus/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/ggrande/oedipus?style=for-the-badge&amp;label=License&amp;color=00875f"></a>
+</p>
 
-# Oedipus ChildFix
+<p align="center"><img src="docs/assets/oedipus.png" width="520" alt="Oedipus"></p>
+
+<h1 align="center">Oedipus ChildFix</h1>
 
 ChildFix saves disk space when Codex chats fork or spawn agents. Windows Desktop can read the full history of each chat while a local SQLite store keeps one copy of each identical block. ChildFix preserves the context that Codex sends to the model.
 
-[Install on Windows](#getting-started) · [See the measurements](docs/measurements.md) · [Build a port](docs/porting.md) · [Report an issue](https://github.com/ggrande/oedipus/issues)
+<p align="center">
+  <a href="#getting-started">Install on Windows</a> ·
+  <a href="docs/measurements.md">See the measurements</a> ·
+  <a href="docs/porting.md">Build a port</a> ·
+  <a href="https://github.com/ggrande/oedipus/issues">Report an issue</a>
+</p>
 
 <details>
 <summary>Contents</summary>
@@ -93,7 +106,12 @@ The v0.1 release contains the earlier native implementation and its third-party 
 
 ## Contact and credits
 
-Report bugs or propose a port through [GitHub issues](https://github.com/ggrande/oedipus/issues). Reach Gregory Grande on [LinkedIn](https://www.linkedin.com/in/gregorygrande) or support the project on [Ko-fi](https://ko-fi.com/grandiose).
+Report bugs or propose a port through [GitHub issues](https://github.com/ggrande/oedipus/issues).
+
+<p>
+  <a href="https://www.linkedin.com/in/gregorygrande"><img alt="Gregory Grande on LinkedIn" src="https://img.shields.io/badge/LinkedIn-Gregory%20Grande-0A66C2?style=for-the-badge"></a>
+  <a href="https://ko-fi.com/grandiose"><img alt="Support Oedipus on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support-B44B48?style=for-the-badge&amp;logo=kofi&amp;logoColor=white"></a>
+</p>
 
 Oedipus is distributed under [Apache 2.0](LICENSE). Third-party credits are in [NOTICE](NOTICE). The README follows [Best-README-Template](https://github.com/othneildrew/Best-README-Template). The Windows provider uses [WinFsp](https://winfsp.dev/) and [mfusepy](https://pypi.org/project/mfusepy/).
 
