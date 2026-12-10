@@ -1,0 +1,67 @@
+function Read-ChildFixCatalog([string]$Envelope, [string]$PublicKey) {
+    $signed = $Envelope | ConvertFrom-Json
+    $pub = $PublicKey | ConvertFrom-Json
+    $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider
+    $rsa.PersistKeyInCsp = $false
+    try {
+        $parameters = New-Object Security.Cryptography.RSAParameters
+        $parameters.Modulus = [Convert]::FromBase64String($pub.modulus)
+        $parameters.Exponent = [Convert]::FromBase64String($pub.exponent)
+        $rsa.ImportParameters($parameters)
+        $bytes = [Convert]::FromBase64String($signed.payload)
+        if (!$rsa.VerifyData($bytes, 'SHA256', [Convert]::FromBase64String($signed.signature))) {
+            throw 'Invalid ChildFix catalog signature.'
+        }
+        $catalog = [Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xfeff) | ConvertFrom-Json
+        if ($catalog.schema -ne 1 -or [long]$catalog.revision -lt 1) { throw 'Unknown catalog format.' }
+        return $catalog
+    } finally { $rsa.Dispose() }
+}
+
+function Find-ChildFixEntry($Catalog, $DesktopVersion, $Architecture, $BackendHash, $HostHash) {
+    $matchesFound = @($Catalog.entries | Where-Object {
+        $_.platform -eq $Architecture -and $_.backendSha256 -eq $BackendHash -and $_.hostSha256 -eq $HostHash -and
+        ([version]$DesktopVersion -ge [version]$_.desktopMin) -and
+        (!$_.desktopMax -or [version]$DesktopVersion -le [version]$_.desktopMax)
+    })
+    if ($matchesFound.Count -gt 1) { throw 'Ambiguous catalog entries.' }
+    if ($matchesFound.Count -eq 1) { return $matchesFound[0] }
+}
+
+function Get-ChildFixUpdateCommit($Catalog, [int]$InstalledGeneration) {
+    if ([int]$Catalog.pluginGeneration -le $InstalledGeneration) { return }
+    if ([string]$Catalog.pluginCommit -cnotmatch '\A[0-9a-f]{40}\z') {
+        throw 'Plugin update requires a full Git commit in the signed catalog.'
+    }
+    return [string]$Catalog.pluginCommit
+}
+
+function Get-ChildFixSnapshot {
+    $package = Get-AppxPackage -Name OpenAI.Codex | Where-Object PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' |
+        Sort-Object Version -Descending | Select-Object -First 1
+    if (!$package) { throw 'Could not locate the registered Codex Desktop package.' }
+    $app = Join-Path $package.InstallLocation 'app'
+    $resources = Join-Path $app 'resources'
+    $backend = Join-Path $resources 'codex.exe'
+    $hostPath = Join-Path $resources 'codex-code-mode-host.exe'
+    [pscustomobject]@{
+        Version = [string]$package.Version
+        Architecture = 'windows-' + ([string]$package.Architecture).ToLowerInvariant()
+        StockPath = $backend
+        App = $app
+        BackendHash = (Get-FileHash -LiteralPath $backend).Hash
+        HostHash = if (Test-Path -LiteralPath $hostPath) { (Get-FileHash -LiteralPath $hostPath).Hash } else { '' }
+    }
+}
+
+function Get-ChildFixLiveBackend($Snapshot, [string]$VerifiedLegacyPath) {
+    try {
+        $processes = @(Get-CimInstance Win32_Process -Filter "Name='codex.exe' OR Name='ChatGPT.exe'" -ErrorAction Stop)
+        $parents = @($processes | Where-Object { $_.ExecutablePath -in @((Join-Path $Snapshot.App 'ChatGPT.exe'), (Join-Path $Snapshot.App 'Codex.exe')) })
+        $live = @($processes | Where-Object { $_.ParentProcessId -in $parents.ProcessId -and $_.CommandLine -match '(?:^|\s)app-server(?:\s|$)' })
+        if ($live.Count -ne 1) { return 'unconfirmed' }
+        if ($live[0].ExecutablePath -eq $Snapshot.StockPath) { return 'stock' }
+        if ($VerifiedLegacyPath -and $live[0].ExecutablePath -eq $VerifiedLegacyPath) { return 'verified-legacy-binary' }
+        return 'other'
+    } catch { return 'unconfirmed' }
+}

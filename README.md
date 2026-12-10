@@ -1,33 +1,40 @@
 # Oedipus ChildFix
 
-Oedipus is an independent build of Codex for Windows. ChildFix stores inherited sub-agent history in shared, content-addressed blobs. A sub-agent keeps its own rollout and references the records it inherits. Paginated manual forks use Codex's parent-history references.
+ChildFix is a Windows Codex Desktop plugin for checking child-history storage compatibility after Desktop updates. The preview includes a PowerShell installer, a signed compatibility catalog, a per-user update task and a launcher for an existing verified v0.1 installation. It uses the installed Codex CLI and Windows PowerShell 5.1. No Rust toolchain, cloud build, or administrator account is required.
 
-## Install the Windows preview
+**Current coverage:** Desktop 26.1201.5006.0 with backend 0.174.0-alpha.17 is recognized as stock. This release has no verified Frida storage adapter for that backend. Installing the plugin on that build enables compatibility checks. It does not deduplicate chats on that build.
 
-This release supports **Windows x64 with Codex Desktop 26.1117.4957.0** and its bundled `codex-cli 0.171.0-alpha.13`. Installation uses Windows PowerShell and the prebuilt ZIP. Rust, Python, Docker, and Visual Studio are unnecessary for installation.
+## Install
 
-1. Download `Oedipus-ChildFix-v0.1.0-windows-x64.zip` and `SHA256SUMS.txt` from the [v0.1.0 release](https://github.com/ggrande/oedipus/releases/tag/v0.1.0).
-2. Check the ZIP with `Get-FileHash .\Oedipus-ChildFix-v0.1.0-windows-x64.zip -Algorithm SHA256` and compare it with `SHA256SUMS.txt`. Extract the ZIP to a new folder.
-3. In Windows PowerShell, `cd` into the extracted folder and run `.\Install-ChildFix.ps1`. For a check without installation, run `.\Install-ChildFix.ps1 -CheckOnly`. The installer verifies the release executable and desktop package hashes and runs the storage self-test.
-4. Finish active work, fully quit Codex Desktop, and open **Codex - Child Storage Fix** from the desktop. The shortcut starts the matching packaged app with the ChildFix backend for that launch.
-
-The preview executable is unsigned. Follow the execution and signing policy on your machine. The shortcut checks the version and installed hashes each time. A Codex Desktop update may require a new ChildFix build.
-
-## Storage and switching back
-
-New child rollouts can depend on the `steward-cas-v1` folder under the active Codex profile. Keep it with the rollouts when moving or backing up that profile. The stock Codex shortcut remains available. To read a ChildFix rollout independently of the patched backend, export it to a new JSONL file first.
+Run this line in PowerShell:
 
 ~~~powershell
-$childFix = Join-Path $env:LOCALAPPDATA 'OpenAI\Codex\steward-native\childfix-0171-alpha13\codex.exe'
-& $childFix --steward-export-rollout 'C:\path\to\child-rollout.jsonl' 'C:\path\to\new-plain-export.jsonl'
+codex plugin marketplace add ggrande/oedipus --ref v0.2.0-preview.1; if ($LASTEXITCODE -eq 0) { codex plugin add childfix@oedipus }
 ~~~
 
-An export is a standalone file. It does not register the exported file as a chat.
+In Codex Desktop, open **Settings > Hooks**, review the ChildFix hook and start or resume a chat. Its first trusted run registers a limited-permission Windows task for the current user. The task checks every two days while the user is signed in and catches up after a missed run. Codex may require a new review if an update changes the bundled hook code. [Codex hook trust](https://learn.chatgpt.com/docs/hooks#plugin-bundled-hooks)
 
-## What was verified
+From a checkout of this release, Windows PowerShell also supports:
 
-- The Windows build preserves the original CRLF bytes in SQL migrations. It opened a stock-created profile with all 81 migration records intact across six SQLite databases.
-- The installer copies the exact matching Code Mode host from the official installed desktop package and verifies its hash.
-- A live Desktop sub-agent used shared records for its inherited context. A paginated manual fork referenced its parent and returned the inherited turns. Both history modes passed isolated storage tests.
+~~~powershell
+.\ChildFix.ps1 Install
+.\ChildFix.ps1 Status
+.\ChildFix.ps1 Refresh
+.\ChildFix.ps1 Uninstall
+~~~
 
-For the patch, build recipe, and Windows checks, see [Build from source](build/README.md).
+Status identifies the registered Desktop build and its backend and companion hashes. It separately checks the executable of a running Desktop app-server. An inaccessible process or multiple candidates produces `unconfirmed`. Refresh verifies and caches the latest signed catalog. Uninstall removes the plugin, its marketplace, its task, its catalog cache, and its managed shortcut. Keep the v0.1 reader with any histories stored using that version.
+
+## Compatibility and updates
+
+The hook and scheduled task verify the catalog signature with the public key bundled in the reviewed plugin. The version interval, architecture, stock backend hash, and Code Mode host hash must all match. A changed Desktop folder or shell version can reuse the same entry. An unknown pair stays on stock. The status check reads process metadata and binaries; it does not read chats or credentials.
+
+On a matching v0.1 backend, ChildFix checks the existing patched executable and companion before maintaining an **Oedipus ChildFix** shortcut. The shortcut rechecks compatibility and runs the storage self-test before starting Desktop. It takes effect when you quit Desktop and use that shortcut. The original v0.1 installer and export instructions remain in [the archived source](https://github.com/ggrande/oedipus/tree/v0.1.0) and [the release](https://github.com/ggrande/oedipus/releases/tag/v0.1.0).
+
+## Publishing a compatible version
+
+1. Verify each new adapter against disposable profiles. Check sub-agent and manual-fork history after restart, actual storage sharing, and compatibility with stock-created databases. The loopback fixture in `smoke_storage.py` creates two children and a manual fork, reopens each in a fresh process, and checks the inherited text sent to the model. On stock 0.174.0-alpha.17 both children stored a literal copy in both tested history modes.
+2. For an existing adapter, update `catalog.json` with the tested compatibility data and increase `revision`. For a new adapter implementation, ship a new plugin version and generation in a commit first. Point `pluginCommit` in the next catalog at that full commit of this repository and increase `pluginGeneration`. The updater stages pinned code through Codex's plugin installer. The catalog has no executable commands or arbitrary download URLs.
+3. On the publisher's Windows account, run `.\tools\Sign-Catalog.ps1`, then `.\tests\catalog.ps1`. Publish the source catalog and `plugins/childfix/catalog.signed.json` together to the `codex/childfix-plugin` distribution branch. Consumers verify the signature before accepting a revision. The publisher's private key is in the Windows current-user cryptographic key container named `ggrande-oedipus-catalog-v1`. Back up that key through your Windows key-management process. Rotating it requires a plugin update.
+
+The v0.1 release contains the earlier native implementation and its third-party notices. This preview distributes PowerShell and metadata.

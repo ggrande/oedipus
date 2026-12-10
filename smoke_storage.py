@@ -53,11 +53,14 @@ class Model(BaseHTTPRequestHandler):
             if "Create the fixture children." in json.dumps(last_user) and not spawn_tools:
                 print("Root tool names:", [(tool.get("type"), tool.get("name"))
                                           for tool in request.get("tools", [])], flush=True)
+            reply = "Fixture complete."
+            if "Check inherited fixture after restart." in json.dumps(last_user):
+                reply = "Inherited fixture present." if PREFIX in json.dumps(context) else "Inherited fixture missing."
             events.append({
                 "type": "response.output_item.done",
                 "item": {
                     "type": "message", "role": "assistant", "id": f"msg-{response_id}",
-                    "content": [{"type": "output_text", "text": "Fixture complete."}],
+                    "content": [{"type": "output_text", "text": reply}],
                 },
             })
         events.append({
@@ -150,10 +153,12 @@ def run(binary, home, port, patched, mode, server_command=None):
             parent_id = rpc("thread/start", {"cwd": str(home), "historyMode": mode}, 2)["thread"]["id"]
             turn(PREFIX, 3)
             turn("Create the fixture children.", 4)
+            child_ids = []
             for _ in CHILD_TASKS:
                 completion = expect(lambda message: message.get("method") == "turn/completed"
                                     and message["params"]["threadId"] != parent_id)
                 messages.remove(completion)
+                child_ids.append(completion["params"]["threadId"])
             fork = rpc("thread/fork", {"threadId": parent_id, "excludeTurns": True}, 5)["thread"]
             fork_id = fork["id"]
         except BaseException:
@@ -200,7 +205,19 @@ def run(binary, home, port, patched, mode, server_command=None):
         assert common, "Siblings do not reference the same inherited fixture bytes"
         assert all((home / "steward-cas-v1" / "blobs" / f"{digest}.zst").is_file()
                    for digest in common)
-    print(f"{mode}: two real sub-agent rollouts, manual fork, CAS={patched} checks passed")
+    if not patched:
+        copies = sum(PREFIX in path.read_text(encoding="utf-8") for path in siblings)
+        print(f"{mode}: {copies}/{len(siblings)} child files contain the inherited fixture literally")
+    for thread_id in [*child_ids, fork_id]:
+        result = subprocess.run(
+            [str(binary), "exec", "resume", "--skip-git-repo-check", "--json",
+             thread_id, "Check inherited fixture after restart."],
+            cwd=home, env=env, capture_output=True, encoding="utf-8", timeout=45,
+        )
+        if result.returncode or 'Inherited fixture present.' not in result.stdout:
+            raise AssertionError(f"{mode} cold resume failed for {thread_id}: "
+                                 f"{result.stderr[-600:]} {result.stdout[-600:]}")
+    print(f"{mode}: two sub-agents and manual fork cold-resumed with inherited context, CAS={patched}")
     return {"parent": parent_id, "fork": fork_id}
 
 

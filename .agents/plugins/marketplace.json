@@ -1,0 +1,20 @@
+{
+  "name": "oedipus",
+  "interface": {
+    "displayName": "Oedipus"
+  },
+  "plugins": [
+    {
+      "name": "childfix",
+      "source": {
+        "source": "local",
+        "path": "./plugins/childfix"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "childfix",
+  "version": "0.2.0-preview.1",
+  "description": "Check Windows Codex Desktop compatibility and maintain a verified ChildFix launch option.",
+  "license": "Apache-2.0",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "ChildFix",
+    "shortDescription": "Manage child-history storage compatibility",
+    "category": "Developer Tools"
+  }
+}

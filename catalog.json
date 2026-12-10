@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "pluginGeneration": 1,
+  "entries": [
+    {
+      "id": "native-0171",
+      "backend": "0.171.0-alpha.13",
+      "platform": "windows-x64",
+      "adapter": "existing-native-0171",
+      "backendSha256": "4069acdd8d101830f63ea5e2775883bfecf8a152ae87ee1b0ef9f14204f850f9",
+      "hostSha256": "753d65baafa0cafa62eb7f0a43f934421fc2eb67cc100c6ff0d8f9749a1ac5f6",
+      "desktopMin": "26.1117.4957.0",
+      "desktopMax": null
+    },
+    {
+      "id": "stock-0174",
+      "backend": "0.174.0-alpha.17",
+      "platform": "windows-x64",
+      "adapter": "unsupported",
+      "backendSha256": "c1ef067ded4f73a84d01bef762949b2003e0d69a12d08397b362b343c199d20a",
+      "hostSha256": "a7f65980038dacc55ff9eaaf3f0099a0fccad63561f011e22ef9a8635bb28dab",
+      "desktopMin": "26.1201.5006.0",
+      "desktopMax": null
+    }
+  ]
+}
