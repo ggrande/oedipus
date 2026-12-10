@@ -36,4 +36,3 @@ Sync-ChildFixPlugin (Get-Command codex.exe).Source $commit
     run("codex","plugin","remove","childfix@oedipus")
     run("codex","plugin","marketplace","remove","oedipus")
     print("GitHub install, signed catalog verification, preview.1 to preview.2 update and removal passed.")
-
