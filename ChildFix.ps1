@@ -2,11 +2,7 @@
 param([Parameter(Position=0)][ValidateSet('Install','Status','Refresh','Uninstall')][string]$Action='Status')
 $ErrorActionPreference = 'Stop'
 $cli = (Get-Command codex.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-$raw = & $cli plugin list --json
-if ($LASTEXITCODE -ne 0) { throw 'Could not read the installed Codex plugins.' }
-$installed = @(($raw | Out-String | ConvertFrom-Json).installed | Where-Object pluginId -eq 'childfix@oedipus')
 if ($Action -eq 'Install') {
-    if ($installed.Count -and $installed[0].enabled) { Write-Output 'ChildFix is already enabled.'; return }
     & $cli plugin marketplace add ggrande/oedipus --ref main
     if ($LASTEXITCODE -ne 0) { throw 'Marketplace installation failed.' }
     & $cli plugin add childfix@oedipus
@@ -14,6 +10,9 @@ if ($Action -eq 'Install') {
     Write-Output 'Open Settings > Hooks in Codex Desktop and review the ChildFix hook to enable periodic repair.'
     return
 }
+$raw = & $cli plugin list --marketplace oedipus --json
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the installed ChildFix plugin.' }
+$installed = @(($raw | Out-String | ConvertFrom-Json).installed | Where-Object pluginId -eq 'childfix@oedipus')
 $runner = Join-Path $PSScriptRoot 'plugins\childfix\ChildFix.ps1'
 if ($installed.Count) {
     $v = $installed[0].version
