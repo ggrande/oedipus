@@ -9,12 +9,14 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 
 from migrate import (CONTROL, GUARD, ROOTS, buffers, digest_stream, history, inventory,
                      load_plan, locked_source, physical, verify)
 from store import volume_name
+from history import MARKER,zstd_reader
 
 
 class DesktopRunning(RuntimeError):
@@ -122,6 +124,52 @@ def place_guard(control, path):
         Path(tmp.name).unlink(missing_ok=True)
 
 
+def select_mode(home,directory,mode):
+    if directory.exists():
+        allowed = {"writer.lock","rollouts.sqlite","rollouts.sqlite-shm","rollouts.sqlite-wal","rollouts.sqlite-journal"}
+        if any(child.name not in allowed or child.is_symlink() or child.is_junction() for child in directory.iterdir()):
+            raise ValueError("Choose a dedicated empty store directory or the store owned by this profile")
+        database = directory/"rollouts.sqlite"
+        if database.exists():
+            with closing(sqlite3.connect(database.as_uri()+"?mode=ro",uri=True)) as db:
+                row = db.execute("SELECT home FROM migration_origin").fetchone()
+            if not row or Path(row[0]) != home:
+                raise ValueError("The selected store belongs to another profile")
+    control = home/CONTROL
+    control.mkdir(exist_ok=True)
+    physical(control)
+    selection = dict(home=str(home),store=str(directory),mode=mode)
+    path = control/"selection.json"
+    if path.exists():
+        if json.loads(physical(path).read_text(encoding="utf-8")) != selection:
+            raise ValueError("Another store or installation mode was already selected for this profile")
+        return
+    if (control/"plan.json").exists():
+        plan = load_plan(home,directory)
+        if plan.get("mode","all") != mode:
+            raise ValueError("Existing cutover has a different mode")
+    else:
+        for name in ROOTS:
+            folder = home/name
+            if os.path.lexists(folder):
+                physical(folder)
+                if not folder.is_dir():
+                    raise ValueError("Unexpected occupant at the rollout root")
+                if mode == "new":
+                    for source in folder.rglob("rollout-*"):
+                        with physical(source).open("rb") as file:
+                            if source.suffix == ".zst":
+                                with zstd_reader(file) as reader:
+                                    marker = reader.read(len(MARKER))
+                            else:
+                                marker = file.read(len(MARKER))
+                            if marker == MARKER:
+                                if source.suffix == ".zst":
+                                    raise ValueError("Compressed legacy manifest needs separate conversion. No selection was saved.")
+                                raise ValueError("Existing native ChildFix history requires the All chats conversion. No selection was saved.")
+    write_plan(path,selection)
+
+
 def switch_links(control, root):
     # Elevated symbolic links can be administrator-owned. A user-owned junction
     # to each local link can be renamed into place under the normal Desktop token.
@@ -175,17 +223,26 @@ def prepare_links(home, directory, request_uac=False):
         moved.unlink(missing_ok=True)
 
 
-def prepare(home, directory, progress=None):
+def prepare(home, directory, progress=None, mode="all"):
+    if mode not in ("new","all"):
+        raise ValueError("Unknown installation mode")
     prepare_links(home,directory)
     control = home/CONTROL
     planfile = control/"plan.json"
     originals = control/"originals"
     if planfile.exists():
-        load_plan(home,directory)
+        if load_plan(home,directory).get("mode","all") != mode:
+            raise ValueError("Resume the originally selected installation mode")
     else:
         if any(originals.iterdir()):
             raise ValueError("Unexpected detached data before sealing the cutover plan")
-        plan = dict(version=1, home=str(home), store=str(directory), files=files_digest(home,home,progress))
+        for name in ROOTS:
+            (home/name).mkdir(exist_ok=True)
+            physical(home/name)
+        files = files_digest(home,home,progress)
+        if mode == "new" and any(raw != logical for raw,logical in files.values()):
+            raise ValueError("This profile contains native ChildFix histories. Select All chats to convert them for stock Desktop.")
+        plan = dict(version=1, mode=mode, home=str(home), store=str(directory), files=files)
         write_plan(planfile,plan)
     offline()
     for name in ROOTS:
@@ -250,16 +307,28 @@ def activate(home, directory, progress=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action",choices=("links","prepare","activate"))
+    parser.add_argument("action",choices=("links","prepare","activate","select","verify-live"))
+    parser.add_argument("--mode",choices=("new","all"))
     parser.add_argument("--request-uac",action="store_true",help="Request Windows approval for the two local directory links")
     parser.add_argument("home",type=Path)
     parser.add_argument("store",type=Path)
     args = parser.parse_args()
     home = args.home.resolve(strict=True)
-    directory = args.store.resolve(strict=True)
+    directory = args.store.resolve(strict=args.action != "select")
     if directory.is_relative_to(home) or home.is_relative_to(directory):
         parser.error("Keep the private store outside the Codex profile")
-    if args.action == "links":
+    if args.action == "select":
+        if not args.mode:
+            parser.error("Choose an explicit installation mode")
+        select_mode(home,directory,args.mode)
+    elif args.action == "verify-live":
+        plan = load_plan(home,directory)
+        root = volume_root(directory)
+        if not all((home/name).is_junction() and (home/name).samefile(root/name) for name in ROOTS):
+            raise RuntimeError("The two live rollout folders do not resolve to this running provider")
+        print(json.dumps(dict(state="active",mode=plan.get("mode","all"))))
+        sys.exit(0)
+    elif args.action == "links":
         print("Waiting for the local rollout volume before checking the directory links.",flush=True)
         wait_provider(directory,True)
         prepare_links(home,directory,args.request_uac)

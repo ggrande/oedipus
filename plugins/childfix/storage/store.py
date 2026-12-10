@@ -58,7 +58,8 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.execute("PRAGMA foreign_keys=ON")
-        if self.db.execute("PRAGMA user_version").fetchone()[0] not in (0, 1):
+        version = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, 1, 2):
             raise ValueError("Unsupported rollout store version")
         self.db.executescript("""
             BEGIN IMMEDIATE;
@@ -74,14 +75,28 @@ class Store:
             CREATE TRIGGER IF NOT EXISTS free_unused AFTER DELETE ON parts BEGIN
                 DELETE FROM blocks WHERE hash=old.hash AND NOT EXISTS(SELECT 1 FROM parts WHERE hash=old.hash);
             END;
-            PRAGMA user_version=1;
             COMMIT;
         """)
         with self.db:
+            if version == 0:
+                self.db.execute("PRAGMA user_version=1")
             now = time.time_ns()
             self.db.execute("INSERT OR IGNORE INTO nodes(id,parent,name,mode,created,modified) VALUES(1,NULL,'',?, ?,?)",
                             (0o40700, now, now))
             self.db.execute("DELETE FROM nodes WHERE name IS NULL")
+        self.retained = None
+        if version == 2:
+            from retained import RetainedFiles
+            self.retained = RetainedFiles(self.db)
+            self.retained.collect()
+            self.retained.sweep_unpublished()
+
+    def file_info(self, node):
+        if self.retained and (row := self.retained.lookup(node["id"])):
+            with self.retained.open(row) as file:
+                info = os.fstat(file.fileno())
+            return dict(dict(node),size=info.st_size,modified=info.st_mtime_ns)
+        return node
 
     def close(self):
         self.db.close()
@@ -100,6 +115,10 @@ class Store:
             yield pos, value
 
     def read(self, node, offset, length):
+        if self.retained and (row := self.retained.lookup(node)):
+            with self.retained.open(row) as file:
+                file.seek(offset)
+                return file.read(length)
         buf = bytearray(length)
         for pos, data in self.extent_rows(node, offset, offset + length):
             lo, hi = max(pos, offset), min(pos + len(data), offset + length)
@@ -109,6 +128,15 @@ class Store:
 
     def write(self, node, offset, data, opaque=False):
         if not data:
+            return
+        if self.retained and (row := self.retained.lookup(node)):
+            with self.retained.open(row,write=True) as file:
+                file.seek(offset)
+                file.write(data)
+                file.flush()
+                os.fsync(file.fileno())
+                self.db.execute("UPDATE nodes SET size=?,modified=? WHERE id=?",
+                                (os.fstat(file.fileno()).st_size,time.time_ns(),node))
             return
         end = offset + len(data)
         left = right = b""
@@ -135,6 +163,13 @@ class Store:
         self.db.execute("UPDATE nodes SET size=max(size,?), modified=? WHERE id=?", (end, time.time_ns(), node))
 
     def truncate(self, node, size):
+        if self.retained and (row := self.retained.lookup(node)):
+            with self.retained.open(row,write=True) as file:
+                file.truncate(size)
+                file.flush()
+                os.fsync(file.fileno())
+            self.db.execute("UPDATE nodes SET size=?,modified=? WHERE id=?",(size,time.time_ns(),node))
+            return
         last = next(iter(self.extent_rows(node, max(0,size-1), size)), None)
         self.db.execute("DELETE FROM parts WHERE node=? AND pos>=?", (node, size))
         if last and last[0] + len(last[1]) > size:

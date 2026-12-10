@@ -2,28 +2,31 @@
 param(
     [Parameter(Mandatory)][string]$ProfilePath,
     [Parameter(Mandatory)][string]$Store,
-    [Parameter(Mandatory)][switch]$ReclaimVerified,
+    [Parameter(Mandatory,ParameterSetName='All')][switch]$ReclaimVerified,
+    [Parameter(Mandatory,ParameterSetName='New')][switch]$NewChatsOnly,
+    [string]$PythonPath,
     [string]$Dependencies,
     [string]$ReopenAppId,
     [switch]$NoWait
 )
 $ErrorActionPreference = 'Stop'
-if (!$ReclaimVerified) { throw 'Explicit verified-source reclamation is required.' }
+if (!$ReclaimVerified -and !$NewChatsOnly) { throw 'Choose the storage mode before queuing setup.' }
 $profileDir = (Resolve-Path -LiteralPath $ProfilePath).ProviderPath
 $storeDir = (Resolve-Path -LiteralPath $Store).ProviderPath
 $control = Join-Path $profileDir '.childfix-cutover'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$taskName = "Oedipus verified rollout migration $sid"
+. (Join-Path $PSScriptRoot 'TaskNames.ps1')
+$taskName = "Oedipus verified rollout migration $sid$(Get-ChildFixProfileSuffix $profileDir)"
 $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 if ($existing -and $existing.State -eq 'Running') { throw 'Migration task is already running.' }
-$python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
+$python = if ($PythonPath) { (Resolve-Path -LiteralPath $PythonPath).ProviderPath } else { (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source }
 $pythonw = Join-Path (Split-Path -Parent $python) 'pythonw.exe'
 if (!(Test-Path -LiteralPath $pythonw -PathType Leaf)) { throw 'Windows CPython with pythonw.exe is required.' }
 & $python (Join-Path $PSScriptRoot 'cutover.py') links $profileDir $storeDir
 if ($LASTEXITCODE -ne 0) { throw 'Check the provider and provision the directory links first.' }
 & icacls.exe $storeDir /inheritance:r /grant:r ("*{0}:(OI)(CI)F" -f $sid) '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Could not restrict the store to its owner and Windows administrators.' }
-$files = @('job.py','cutover.py','history.py','migrate.py','store.py','Provider.ps1')
+$files = @('job.py','cutover.py','history.py','migrate.py','store.py','retained.py','Provider.ps1','TaskNames.ps1')
 $hashes = foreach ($file in $files) { (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $file)).Hash }
 $sha = [Security.Cryptography.SHA256]::Create()
 try {
@@ -38,6 +41,7 @@ for ($i=0; $i -lt $files.Count; $i++) {
     if ((Get-FileHash -LiteralPath $dest).Hash -cne $hashes[$i]) { throw 'Migration copy failed verification.' }
 }
 $argsText = '"{0}" "{1}" "{2}"' -f (Join-Path $runtime 'job.py'),$profileDir,$storeDir
+if ($NewChatsOnly) { $argsText += ' --mode new' }
 if ($Dependencies) {
     $deps = (Resolve-Path -LiteralPath $Dependencies).ProviderPath
     $argsText += ' --deps "{0}"' -f $deps

@@ -1,3 +1,6 @@
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    $env:PSModulePath = (Join-Path $PSHOME 'Modules') + ';' + $env:PSModulePath
+}
 function Read-ChildFixCatalog([string]$Envelope, [string]$PublicKey) {
     $signed = $Envelope | ConvertFrom-Json
     $pub = $PublicKey | ConvertFrom-Json
@@ -36,10 +39,23 @@ function Get-ChildFixUpdateCommit($Catalog, [int]$InstalledGeneration) {
     return [string]$Catalog.pluginCommit
 }
 
-function Get-ChildFixSnapshot {
+function Get-ChildFixPackage {
     $package = Get-AppxPackage -Name OpenAI.Codex | Where-Object PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' |
         Sort-Object Version -Descending | Select-Object -First 1
     if (!$package) { throw 'Could not locate the registered Codex Desktop package.' }
+    return $package
+}
+
+function Get-ChildFixCli {
+    $cli = Get-Command codex.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cli) { return $cli.Source }
+    $backend = Join-Path (Get-ChildFixPackage).InstallLocation 'app\resources\codex.exe'
+    if (!(Test-Path -LiteralPath $backend -PathType Leaf)) { throw 'Could not locate the Codex Desktop backend.' }
+    return $backend
+}
+
+function Get-ChildFixSnapshot {
+    $package = Get-ChildFixPackage
     $app = Join-Path $package.InstallLocation 'app'
     $resources = Join-Path $app 'resources'
     $backend = Join-Path $resources 'codex.exe'

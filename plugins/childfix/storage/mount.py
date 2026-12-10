@@ -27,7 +27,10 @@ def transaction(method):
         with self.guard:
             try:
                 with self.store.db:
-                    return method(self, *args)
+                    result = method(self, *args)
+                if self.store.retained and method.__name__ in ("unlink","rename","release"):
+                    self.store.retained.collect()
+                return result
             except sqlite3.Error as exc:
                 code = getattr(exc, "sqlite_errorcode", 0) or 0
                 raise FuseOSError(errno.ENOSPC if code & 255 == sqlite3.SQLITE_FULL else errno.EIO) from exc
@@ -70,7 +73,7 @@ class Rollouts(Operations):
 
     @transaction
     def getattr(self, path, fh=None):
-        n = self.node(path, fh)
+        n = self.store.file_info(self.node(path, fh))
         return dict(st_ino=n["id"], st_mode=n["mode"], st_nlink=1, st_size=n["size"],
                     st_atime=n["modified"], st_mtime=n["modified"], st_ctime=n["modified"],
                     st_birthtime=n["created"])
@@ -100,6 +103,8 @@ class Rollouts(Operations):
     @transaction
     def create(self, path, mode, flags=None):
         node = self.add(path, stat.S_IFREG | 0o600)
+        if self.store.retained and self.store.retained.is_old_name(posixpath.basename(path)):
+            self.store.retained.keep_raw(self.store,node,0)
         self.open_files[node] += 1
         return node
 
@@ -113,7 +118,7 @@ class Rollouts(Operations):
 
     @transaction
     def read(self, path, size, offset, fh):
-        node = self.node(path, fh)
+        node = self.store.file_info(self.node(path, fh))
         return self.store.read(node["id"], offset, max(0,min(size, node["size"]-offset)))
 
     @transaction
@@ -164,6 +169,8 @@ class Rollouts(Operations):
             if stat.S_ISDIR(n["mode"]) != stat.S_ISDIR(dest["mode"]):
                 raise FuseOSError(errno.EINVAL)
             self.remove(dest)
+        if self.store.retained and stat.S_ISREG(n["mode"]) and self.store.retained.is_old_name(name):
+            self.store.retained.keep_raw(self.store,n["id"],n["size"])
         self.db.execute("UPDATE nodes SET parent=?,name=? WHERE id=?", (parent,name,n["id"]))
         return 0
 
@@ -177,8 +184,12 @@ class Rollouts(Operations):
 
     @transaction
     def utimens(self, path, times=None):
+        node = self.node(path)["id"]
+        modified = times[1] if times else time.time_ns()
+        if self.store.retained and (row := self.store.retained.lookup(node)):
+            self.store.retained.set_mtime(row,modified)
         self.db.execute("UPDATE nodes SET modified=? WHERE id=?",
-                        (times[1] if times else time.time_ns(),self.node(path)["id"]))
+                        (modified,node))
         return 0
 
     def flush(self, path, fh):

@@ -1,32 +1,43 @@
 # Oedipus ChildFix
 
-ChildFix shares repeated history bytes across Codex chats on Windows. This preview branch includes a local storage provider and a disposable trial. The marketplace plugin on `main` handles compatibility checks and updates.
+ChildFix shares repeated history bytes across Codex chats on Windows. The plugin includes the storage provider, installer and a setup conversation that runs on the user's computer.
+
+## Install and choose your chats
+
+Run this in PowerShell, then open **ChildFix > Set up** in Codex Desktop.
+
+~~~powershell
+codex plugin marketplace add ggrande/oedipus --ref main; if ($LASTEXITCODE -eq 0) { codex plugin add childfix@oedipus }
+~~~
+
+Setup asks which chats should use shared storage. The choice takes effect when Desktop exits and the worker switches the profile.
+
+| Choice | Existing chats | New chats and forks |
+| --- | --- | --- |
+| **Only new chats** | Remain ordinary NTFS files, visible and writable through Desktop. | Use shared storage. |
+| **All chats** | Each replacement is committed and verified before the worker reclaims the original. The store then holds the only local copy unless you kept a backup. | Use shared storage. |
+
+The agent inspects the effective profile and any previous installation, locates or installs 64-bit Python and WinFsp, selects a free drive letter, and tests the local backend with disposable chats. Windows can ask for driver or link approval. After setup queues the selected mode, quit Desktop and its CLI so the worker can activate and verify the live folders. The registered Desktop app reopens on success. Running Set up again checks the existing installation. [Storage details and live progress](plugins/childfix/storage/README.md)
+
+This preview supports Windows x64 with a local NTFS profile and store. An enterprise driver restriction or an incompatible backend can prevent activation. Setup reports the specific failure. Old native ChildFix histories need the All chats conversion for stock Desktop.
 
 ## Try it with disposable chats
 
-Use Windows x64 with Codex Desktop, 64-bit CPython 3.13 or later, WinFsp, and an available drive letter between K: and Z:. The commands below use Git. [Python for Windows](https://www.python.org/downloads/windows/) · [WinFsp installer](https://winfsp.dev/rel/)
+Use Windows x64 with Codex Desktop, 64-bit CPython 3.13 or later, WinFsp, and an available drive letter between D: and Z:. The commands below use Git. [Python for Windows](https://www.python.org/downloads/windows/) · [WinFsp installer](https://winfsp.dev/rel/)
 
 ~~~powershell
-git clone --single-branch --branch codex/shared-rollout-storage https://github.com/ggrande/oedipus.git
+git clone https://github.com/ggrande/oedipus.git
 cd oedipus
 python -u .\tests\shared_storage.py
 ~~~
 
 The terminal shows the backend version, mounting, chat creation, fresh-process resumes, shared bytes and restart verification. The trial creates four synthetic chats in each history mode using a temporary profile and a loopback model. The last line starts with **Preview passed** when all checks succeed. Your usual Desktop session can stay open.
 
-The shared store has completed a live cutover on Windows Desktop 26.1201.5006.0 with backend 0.174.0-alpha.17. Migrating personal histories is a separate operator procedure. It reclaims originals after verification, and exporting a full copy later requires disk space. [Live migration and terminal monitoring](plugins/childfix/storage/README.md)
+The shared store has completed a live cutover on Windows Desktop 26.1201.5006.0 with backend 0.174.0-alpha.17. Exporting a full copy after reclamation requires disk space.
 
-## Install the compatibility plugin
+## Compatibility updater and terminal setup
 
-The plugin checks the installed Desktop build against a signed catalog and can launch a verified v0.1 installation. Installing it on the tested stock backend enables the compatibility checks. Shared storage uses the separate provider in this preview.
-
-Run this line in PowerShell:
-
-~~~powershell
-codex plugin marketplace add ggrande/oedipus --ref main; if ($LASTEXITCODE -eq 0) { codex plugin add childfix@oedipus }
-~~~
-
-Codex installs the ChildFix session-start hook with the plugin. Choose **Set up** on the plugin in Desktop to check its status. The PowerShell installer runs the same check automatically. If review is pending, open **Settings > Hooks**, review ChildFix, then start or resume a chat. Its first trusted run registers a limited-permission Windows task for the current user. That task checks every two days while the user is signed in and catches up after a missed run. Codex may require a new review when bundled hook code changes. [Codex hook trust](https://learn.chatgpt.com/docs/hooks#plugin-bundled-hooks)
+Review ChildFix under **Settings > Hooks** if Desktop requests it. The first trusted session-start hook registers the current user's two-day compatibility check. Codex may require a new review when the hook changes. [Codex hook trust](https://learn.chatgpt.com/docs/hooks#plugin-bundled-hooks)
 
 From a checkout of this release, Windows PowerShell also supports:
 
@@ -38,7 +49,7 @@ From a checkout of this release, Windows PowerShell also supports:
 .\ChildFix.ps1 Uninstall
 ~~~
 
-Status identifies the registered Desktop build and its backend and companion hashes. It separately checks the executable of a running Desktop app-server. An inaccessible process or multiple candidates produces `unconfirmed`. Refresh verifies and caches the latest signed catalog. Uninstall removes the plugin, its marketplace, its task, its catalog cache, and its managed shortcut. Keep the v0.1 reader with any histories stored using that version.
+Status identifies the registered Desktop build and its backend and companion hashes. It separately checks the executable of a running Desktop app-server. An inaccessible process or multiple candidates produces `unconfirmed`. Refresh verifies and caches the latest signed catalog. Uninstall removes the plugin, its marketplace, its compatibility task, its catalog cache, and its managed shortcut. The separate storage provider remains necessary to read an activated profile. Keep the v0.1 reader with any histories stored using that version.
 
 ## Compatibility and updates
 

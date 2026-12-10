@@ -2,11 +2,14 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Register','Start','Stop','Status')][string]$Action,
     [string]$Store,
-    [ValidatePattern('^[D-Zd-z]:$')][string]$Drive = 'Z:'
+    [ValidatePattern('^[D-Zd-z]:$')][string]$Drive = 'Z:',
+    [string]$PythonPath,
+    [string]$ProfilePath = $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' })
 )
 $ErrorActionPreference = 'Stop'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$taskName = "Oedipus rollout storage $sid"
+. (Join-Path $PSScriptRoot 'TaskNames.ps1')
+$taskName = "Oedipus rollout storage $sid$(Get-ChildFixProfileSuffix $ProfilePath)"
 $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 if ($Action -eq 'Register') {
     if (!$Store) { throw 'Specify the initialized private store directory.' }
@@ -14,10 +17,10 @@ if ($Action -eq 'Register') {
     if (!(Test-Path -LiteralPath (Join-Path $directory 'rollouts.sqlite') -PathType Leaf)) {
         throw 'Initialize the store before registering its provider.'
     }
-    $python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
+    $python = if ($PythonPath) { (Resolve-Path -LiteralPath $PythonPath).ProviderPath } else { (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source }
     $pythonw = Join-Path (Split-Path -Parent $python) 'pythonw.exe'
     if (!(Test-Path -LiteralPath $pythonw -PathType Leaf)) { throw 'Install Windows CPython with pythonw.exe.' }
-    $files = @('mount.py','store.py','vendor\mfusepy-3.2.0-py3-none-any.whl')
+    $files = @('mount.py','store.py','retained.py','vendor\mfusepy-3.2.0-py3-none-any.whl')
     $hashes = foreach ($file in $files) { (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $file)).Hash }
     $sha = [Security.Cryptography.SHA256]::Create()
     try {

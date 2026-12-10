@@ -1,7 +1,7 @@
 {
   "name": "childfix",
-  "version": "0.2.0-preview.3",
-  "description": "Check Windows Codex Desktop compatibility and maintain a verified ChildFix launch option.",
+  "version": "0.3.0-preview.1",
+  "description": "Set up local shared history storage on Windows and choose which chats to convert.",
   "license": "Apache-2.0",
   "hooks": "./hooks/hooks.json",
   "skills": "./skills/",
@@ -12,7 +12,7 @@
   },
   "interface": {
     "displayName": "ChildFix",
-    "shortDescription": "Manage child-history storage compatibility",
+    "shortDescription": "Set up shared storage for new or all chats",
     "category": "Developer Tools"
   }
 }

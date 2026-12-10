@@ -1,7 +1,9 @@
 [CmdletBinding()]
-param([Parameter(Position=0)][ValidateSet('Install','Setup','Status','Refresh','Uninstall')][string]$Action='Status')
+param([Parameter(Position=0)][ValidateSet('Install','Setup','Status','Refresh','Uninstall')][string]$Action='Status',
+      [ValidateSet('New','All')][string]$StorageMode)
 $ErrorActionPreference = 'Stop'
-$cli = (Get-Command codex.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+. (Join-Path $PSScriptRoot 'plugins\childfix\Compatibility.ps1')
+$cli = Get-ChildFixCli
 if ($Action -eq 'Install') {
     $market = & $cli plugin marketplace add ggrande/oedipus --ref main --json
     if ($LASTEXITCODE -ne 0) { throw 'Marketplace installation failed.' }
@@ -39,7 +41,19 @@ if ($Action -eq 'Uninstall') {
 }
 if ($Action -in 'Install','Setup') {
     if ($installed.Count -ne 1 -or !$installed[0].enabled) { throw 'Enable ChildFix before running setup.' }
-    & (Join-Path (Split-Path $runner) 'Get-HookSetup.ps1')
+    $root = Split-Path $runner
+    $setup = Join-Path $root 'Setup-Storage.ps1'
+    if (!(Test-Path -LiteralPath $setup)) { throw 'The selected marketplace is serving the compatibility-only plugin. Install the shared-storage preview ref.' }
+    $current = (& $setup -Mode Inspect | Out-String | ConvertFrom-Json)
+    if ($current.state -eq 'active' -or $current.state -eq 'queued') { $current; return }
+    if ($current.state -eq 'needs-repair') { & $setup -Mode Repair; return }
+    if (!$StorageMode -and $current.mode) { $StorageMode = $current.mode }
+    if (!$StorageMode -and [Environment]::UserInteractive -and ![Console]::IsInputRedirected) {
+        $choice = Read-Host 'Choose 1 for only new chats (existing histories stay on NTFS), 2 for all chats (each original is reclaimed after verification), or Enter to defer'
+        if ($choice -eq '1') { $StorageMode = 'New' } elseif ($choice -eq '2') { $StorageMode = 'All' }
+    }
+    if ($StorageMode) { & $setup -Mode $StorageMode }
+    else { 'In Codex Desktop, open ChildFix and choose Set up to select which chats to convert.' }
     return
 }
 if (!(Test-Path -LiteralPath $runner)) { throw 'ChildFix is not installed in this Codex profile.' }

@@ -10,6 +10,12 @@ The stock 0.174.0-alpha.17 backend created two sub-agents and a manual fork in l
 
 Plain JSONL is stored losslessly. For a v0.1 Steward file the importer validates each inherited record, reconstructs the native export, and keeps the legacy CAS directory. Existing ordinary Zstandard files retain their exact compressed bytes and paths. Their storage overhead can grow slightly. Whole-file compression by future Desktop versions can reduce extent sharing.
 
+## Choosing a storage mode
+
+Use **Set up** on the installed plugin. Both choices keep active and archived directories visible through the provider. For **Only new chats**, the original trees move into the profile's private cutover directory. The provider indexes their NTFS file identities, reads and appends to those files directly, and preserves ordinary storage when Desktop replaces a compressed representation. New chat IDs use shared extents. Retain the original trees for the lifetime of this mode. Archiving, restoring and deleting a chat still work through Desktop.
+
+**All chats** uses the rolling cutover below. The selected mode and store are recorded locally before the worker is queued. A repeat setup verifies an active provider. The setup conversation can also reconnect a stopped provider.
+
 ## Rolling cutover
 
 The standalone worker runs after Desktop and Codex CLI exit. It inventories active and archived files, verifies their source bytes, and writes a sealed inventory. It detaches the two source directories on the same volume and puts guard files at their live paths. It then handles ordinary, legacy and compressed files, in that order. Each source remains locked through commit and independent SQLite readback. The worker deletes that exact file by handle only when the result matches the sealed hashes. A crash between commit and removal leaves both copies. Restarting the worker rechecks the inventory and committed files. The source reclamation tests cover forced exits, damaged readback and the free-space floor.
@@ -18,7 +24,7 @@ The standalone worker runs after Desktop and Codex CLI exit. It inventories acti
 
 ## Operator commands
 
-Run from this directory in Windows PowerShell. Choose a private store path outside the profile and an unused drive letter. The link command requests Windows approval when Developer Mode is off. The two permanent symbolic links sit under the control directory. The final profile paths are user-owned NTFS junctions to those links. Codex application databases stay on their original volume.
+The plugin setup conversation handles these operations automatically. For manual operation, run from this directory in Windows PowerShell. Choose a private store path outside the profile and an unused drive letter. The link command requests Windows approval when Developer Mode is off. The two permanent symbolic links sit under the control directory. The final profile paths are user-owned NTFS junctions to those links. Codex application databases stay on their original volume.
 
 ~~~powershell
 $profileDir = Join-Path $env:USERPROFILE '.codex'

@@ -1,11 +1,8 @@
 """Offline rollout import. Stage preserves originals. Reclaim accepts only detached sources."""
 import argparse
-from contextlib import closing, contextmanager
-import ctypes
-from ctypes import wintypes as w
+from contextlib import closing
 import hashlib
 import json
-import msvcrt
 import os
 from pathlib import Path
 import shutil
@@ -16,6 +13,7 @@ import zlib
 
 from history import BUFFER, MARKER, buffers, history, physical
 from store import Store
+from retained import RetainedFiles, dispose, locked_source
 
 ROOTS = ("sessions", "archived_sessions")
 CONTROL = ".childfix-cutover"
@@ -46,31 +44,6 @@ def inventory(root):
     return sorted(files, key=order)
 
 
-kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-kernel.CreateFileW.argtypes = (w.LPCWSTR,w.DWORD,w.DWORD,w.LPVOID,w.DWORD,w.DWORD,w.HANDLE)
-kernel.CreateFileW.restype = w.HANDLE
-kernel.CloseHandle.argtypes = (w.HANDLE,)
-kernel.SetFileInformationByHandle.argtypes = (w.HANDLE,ctypes.c_int,w.LPVOID,w.DWORD)
-
-
-@contextmanager
-def locked_source(path, reclaim):
-    # Deny competing writes, renames and deletes for the entire verification.
-    handle = kernel.CreateFileW(str(path), 0x80000000 | (0x10000 if reclaim else 0),
-                                1, None, 3, 0x00200000, None)
-    if handle == w.HANDLE(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
-    except BaseException:
-        kernel.CloseHandle(handle)
-        raise
-    with os.fdopen(fd, "rb") as stream:
-        if os.fstat(fd).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ValueError("Source changed to a reparse point")
-        yield stream
-
-
 def digest_stream(pieces):
     digest = hashlib.sha256()
     for data in pieces:
@@ -85,6 +58,14 @@ def verify(database, relative, expected):
         node = 1
         for name in Path(relative).parts:
             node, length = reader.execute("SELECT id,size FROM nodes WHERE parent=? AND name=?", (node,name)).fetchone()
+        if reader.execute("PRAGMA user_version").fetchone()[0] == 2:
+            retained = RetainedFiles(reader)
+            row = retained.lookup(node)
+            if row:
+                with retained.open(row) as stream:
+                    if digest_stream(buffers(stream)) != expected:
+                        raise ValueError("Retained file differs from sealed history")
+                return
         actual = hashlib.sha256()
         offset = 0
         for pos, key, blob, packed in reader.execute("""
@@ -175,6 +156,52 @@ def initialize(store, home):
             make_dirs(store, Path(name))
 
 
+def retain_existing(store, home, progress=None):
+    initialize(store,home)
+    plan = load_plan(home,store.directory)
+    if plan.get("mode") != "new":
+        raise ValueError("Retaining originals requires a new-chats-only plan")
+    source = physical(physical(home/CONTROL)/"originals")
+    for name in ROOTS:
+        guard = physical(home/name)
+        if not guard.is_file() or guard.stat().st_size != len(GUARD) or guard.read_bytes() != GUARD:
+            raise ValueError("Expected guarded rollout directories")
+    files = inventory(source)
+    if {str(rel) for _,rel in files} != plan["files"].keys():
+        raise ValueError("Retained inventory changed")
+    with store.db:
+        store.db.execute("BEGIN IMMEDIATE")
+        store.db.execute("""CREATE TABLE IF NOT EXISTS retained(
+            path TEXT PRIMARY KEY, node INTEGER UNIQUE REFERENCES nodes(id) ON DELETE SET NULL,
+            device TEXT NOT NULL, inode TEXT NOT NULL)""")
+        store.db.execute("PRAGMA user_version=2")
+        store.db.execute("CREATE TABLE IF NOT EXISTS retained_names(name TEXT PRIMARY KEY)")
+        for index, (_,rel) in enumerate(files,1):
+            key = str(rel)
+            raw, logical = plan["files"][key]
+            if raw != logical:
+                raise ValueError("Native ChildFix histories require the All chats conversion")
+            with locked_source(source/rel) as file:
+                info = os.fstat(file.fileno())
+                if not info.st_ino:
+                    raise ValueError("Original file identity is unavailable")
+                identity = (str(info.st_dev),str(info.st_ino))
+                saved = store.db.execute("SELECT device,inode FROM retained WHERE path=?", (key,)).fetchone()
+                if saved:
+                    if tuple(saved) != identity:
+                        raise ValueError("Retained file identity changed")
+                else:
+                    parent = make_dirs(store,rel.parent)
+                    node = store.db.execute("INSERT INTO nodes(parent,name,mode,size,created,modified) VALUES(?,?,?,?,?,?)",
+                                            (parent,rel.name,0o100600,info.st_size,info.st_ctime_ns,info.st_mtime_ns)).lastrowid
+                    store.db.execute("INSERT INTO retained VALUES(?,?,?,?)",(key,node,*identity))
+                    store.db.execute("INSERT OR IGNORE INTO retained_names VALUES(?)",(rel.name.casefold().removesuffix(".zst"),))
+                    store.db.execute("INSERT INTO imports VALUES(?,?,?)",(key,bytes.fromhex(raw),bytes.fromhex(logical)))
+            if progress:
+                progress(index,len(files))
+    store.retained = RetainedFiles(store.db)
+
+
 def run(store, home, source_root, files, reclaim=False, reserve=RESERVE, progress=None):
     initialize(store, home)
     if reclaim:
@@ -182,6 +209,8 @@ def run(store, home, source_root, files, reclaim=False, reserve=RESERVE, progres
         if source_root != physical(control / "originals"):
             raise ValueError("Can only reclaim detached source files")
         plan = load_plan(home, store.directory)
+        if plan.get("mode","all") != "all":
+            raise ValueError("New-chats-only plans prohibit source reclamation")
         retained = {str(rel) for _,rel in files}
         saved = {p:[raw.hex(),logical.hex()] for p,raw,logical in store.db.execute("SELECT * FROM imports")}
         if retained | saved.keys() != plan["files"].keys():
@@ -202,10 +231,7 @@ def run(store, home, source_root, files, reclaim=False, reserve=RESERVE, progres
             if reclaim:
                 if plan["files"].get(str(rel)) != [raw.hex(), logical.hex()]:
                     raise ValueError("File differs from its sealed pre-cutover history")
-                disposition = ctypes.c_ubyte(1)
-                if not kernel.SetFileInformationByHandle(msvcrt.get_osfhandle(stream.fileno()), 4,
-                                                         ctypes.byref(disposition), ctypes.sizeof(disposition)):
-                    raise ctypes.WinError(ctypes.get_last_error())
+                dispose(stream)
         if progress:
             progress(index,len(files))
 

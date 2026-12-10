@@ -2,7 +2,7 @@
 param([ValidateSet('Status','Hook','Scheduled','Launch','RemoveIntegration','Refresh')][string]$Action = 'Status')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Compatibility.ps1')
-$version = '0.2.0-preview.3'
+$version = '0.3.0-preview.1'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $taskName = "Oedipus ChildFix $sid"
 $data = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Oedipus\ChildFix'
@@ -37,7 +37,7 @@ try {
         return
     }
     if ($Action -eq 'Scheduled') {
-        $cli = (Get-Command codex.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        $cli = Get-ChildFixCli
         $raw = & $cli plugin list --marketplace oedipus --json
         if ($LASTEXITCODE -ne 0) { throw 'Could not verify the installed plugin.' }
         $entry = @(($raw | Out-String | ConvertFrom-Json).installed | Where-Object {
@@ -88,7 +88,7 @@ try {
         } catch { $refreshError = $_.Exception.Message }
     }
     if ($invalidCache -and ($refreshError -or !$due) -and $Action -eq 'Hook') { return }
-    $nextCommit = Get-ChildFixUpdateCommit $catalog 3
+    $nextCommit = Get-ChildFixUpdateCommit $catalog 4
     if ($nextCommit -and !$refreshError -and $Action -in 'Hook','Scheduled') {
         # Codex installs the pinned package and enforces its normal hook review.
         Sync-ChildFixPlugin $snapshot.StockPath $nextCommit
@@ -146,14 +146,22 @@ try {
             $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 3)
             Register-ScheduledTask -TaskName $taskName -Action $job -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
         }
+        $profileDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+        $notice = Join-Path $profileDir '.childfix-setup-notice'
+        if (!(Test-Path -LiteralPath (Join-Path $profileDir '.childfix-cutover\selection.json')) -and
+            !(Test-Path -LiteralPath (Join-Path $profileDir '.childfix-cutover\plan.json')) -and !(Test-Path -LiteralPath $notice)) {
+            [IO.File]::WriteAllText($notice,$version)
+            @{systemMessage='ChildFix is ready for setup. Open the plugin and choose Set up to select Only new chats or All chats.'} | ConvertTo-Json -Compress
+        }
         if ($refreshError) { [Console]::Error.WriteLine("ChildFix catalog refresh: $refreshError") }
         return
     }
     $verifiedPath = if ($ready) { $legacy }
+    $storageState = if ($Action -eq 'Status') { (& (Join-Path $PSScriptRoot 'Setup-Storage.ps1') -Mode Inspect | Out-String | ConvertFrom-Json).state }
     [ordered]@{
         desktop = $snapshot.Version; backendSha256 = $snapshot.BackendHash; hostSha256 = $snapshot.HostHash
         catalogRevision = $catalog.revision; pendingPluginCommit = $nextCommit; entry = $match.id; compatibility = $state
-        liveBackend = Get-ChildFixLiveBackend $snapshot $verifiedPath; refreshError = $refreshError
+        liveBackend = Get-ChildFixLiveBackend $snapshot $verifiedPath; sharedStorage = $storageState; refreshError = $refreshError
     } | ConvertTo-Json
     if ($refreshError) { throw "Catalog refresh failed: $refreshError" }
 } finally { $lock.ReleaseMutex(); $lock.Dispose() }

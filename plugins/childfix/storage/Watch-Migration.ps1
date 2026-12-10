@@ -5,12 +5,14 @@ param(
     [DateTimeOffset]$StartedAfter = [DateTimeOffset]::MinValue
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'TaskNames.ps1')
 $path = Join-Path $ProfilePath '.childfix-cutover\status.json'
 $labels = @{
     waiting_for_desktop_exit = 'Waiting for Codex Desktop and CLI to close'
     verifying_originals = 'Checking original histories'
     stopping_provider_for_import = 'Stopping the storage provider for migration'
     migrating_verified_files = 'Migrating and verifying histories'
+    retaining_existing_files = 'Registering existing NTFS histories'
     starting_provider = 'Starting the storage provider'
     verifying_mounted_histories = 'Verifying histories through the mounted store'
 }
@@ -44,7 +46,7 @@ while ($true) {
     if ($taskEnded) { throw "No running migration task. Check Task Scheduler and $path." }
     if ([DateTime]::UtcNow -ge $nextTaskCheck) {
         $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        $task = Get-ScheduledTask -TaskName "Oedipus verified rollout migration $sid" -ErrorAction SilentlyContinue
+        $task = Get-ScheduledTask -TaskName "Oedipus verified rollout migration $sid$(Get-ChildFixProfileSuffix $ProfilePath)" -ErrorAction SilentlyContinue
         if (!$task -or $task.State -notin 'Running','Queued') {
             # The task may have published its final result since the previous read.
             $taskEnded = $true

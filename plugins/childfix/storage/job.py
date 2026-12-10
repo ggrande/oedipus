@@ -15,10 +15,10 @@ import migrate
 from store import Store
 
 
-def provider(action):
+def provider(action,home):
     ps = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     subprocess.run([str(ps),"-NoProfile","-NonInteractive","-File",str(Path(__file__).with_name("Provider.ps1")),
-                    action], check=True,timeout=90)
+                    action,"-ProfilePath",str(home)], check=True,timeout=90)
 
 
 class Status:
@@ -43,7 +43,7 @@ class Status:
             self.set(self.phase,completed=completed,total=total)
 
 
-def execute(home, directory, status):
+def execute(home, directory, status, mode="all"):
     status.set("waiting_for_desktop_exit")
     while True:
         try:
@@ -54,25 +54,31 @@ def execute(home, directory, status):
         except cutover.DesktopRunning:
             time.sleep(4)
     status.set("starting_provider")
-    provider("Start")
+    provider("Start",home)
     cutover.wait_provider(directory,True)
     if not any((home/name).is_junction() for name in migrate.ROOTS):
         status.set("verifying_originals")
-        cutover.prepare(home,directory,status.count)
+        cutover.prepare(home,directory,status.count,mode)
         status.set("stopping_provider_for_import")
-        provider("Stop")
+        provider("Stop",home)
         cutover.wait_provider(directory,False)
         detached = home/migrate.CONTROL/"originals"
-        files = migrate.inventory(detached)
-        status.set("migrating_verified_files",completed=0,total=len(files))
         with closing(Store(directory)) as store:
-            migrate.run(store, home, detached, files, reclaim=True, progress=status.count)
+            if mode == "new":
+                status.set("retaining_existing_files")
+                migrate.retain_existing(store,home,status.count)
+            elif mode == "all":
+                files = migrate.inventory(detached)
+                status.set("migrating_verified_files",completed=0,total=len(files))
+                migrate.run(store, home, detached, files, reclaim=True, progress=status.count)
+            else:
+                raise ValueError("Unknown installation mode")
         status.set("starting_provider")
-        provider("Start")
+        provider("Start",home)
         cutover.wait_provider(directory,True)
     status.set("verifying_mounted_histories")
     cutover.activate(home,directory,status.count)
-    status.set("complete",files=len(migrate.load_plan(home,directory)["files"]))
+    status.set("complete",mode=mode,files=len(migrate.load_plan(home,directory)["files"]))
 
 
 def main():
@@ -80,6 +86,7 @@ def main():
     parser.add_argument("home",type=Path)
     parser.add_argument("store",type=Path)
     parser.add_argument("--deps",type=Path)
+    parser.add_argument("--mode",choices=("all","new"),default="all")
     parser.add_argument("--reopen",help="Registered Desktop app ID to reopen on success")
     args = parser.parse_args()
     home,directory = args.home.resolve(strict=True),args.store.resolve(strict=True)
@@ -95,7 +102,7 @@ def main():
         if status.path.exists() and json.loads(status.path.read_text())["phase"] == "complete":
             return
         try:
-            execute(home,directory,status)
+            execute(home,directory,status,args.mode)
         except Exception as exc:
             status.set("stopped",step=status.phase,error=str(exc))
             raise
