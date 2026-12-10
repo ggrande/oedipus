@@ -89,6 +89,18 @@ function Run-Python {
     if ($LASTEXITCODE -ne 0) { throw "ChildFix setup stopped in $($args[0]) (exit $LASTEXITCODE)." }
 }
 $python = Find-Python
+function Set-StorageAppearance {
+    try {
+        $package = Get-AppxPackage -Name OpenAI.Codex | Where-Object PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' | Select-Object -First 1
+        $options = @()
+        if ($package) {
+            $icon = Join-Path $package.InstallLocation 'app\resources\icon-chatgpt.ico'
+            if (Test-Path -LiteralPath $icon -PathType Leaf) { $options = @('--icon',$icon) }
+        }
+        & $python -B (Join-Path $storage 'explorer.py') $storeDir @options
+        if ($LASTEXITCODE) { throw "Explorer update exited with $LASTEXITCODE." }
+    } catch { Write-Warning "Could not customize the Explorer drive. $($_.Exception.Message)" }
+}
 $winfsp = Has-WinFsp
 $platform = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $state = if ($status.phase -eq 'complete') { 'needs-repair' }
@@ -107,7 +119,11 @@ if ($Mode -eq 'Inspect') {
     return
 }
 if ($Mode -ne 'Repair' -and $selectedMode -and $Mode -ine $selectedMode) { throw "This profile already selected $selectedMode. Setup will not switch its storage policy." }
-if ($state -eq 'active' -or $state -eq 'queued') { Write-Output "ChildFix is $state for this profile ($selectedMode)."; return }
+if ($state -eq 'active' -or $state -eq 'queued') {
+    if ($state -eq 'active') { Set-StorageAppearance }
+    Write-Output "ChildFix is $state for this profile ($selectedMode)."
+    return
+}
 if ($Mode -eq 'Repair' -and $state -ne 'needs-repair') { throw 'Repair applies to a previously completed installation.' }
 if ($platform -ine 'AMD64') { throw 'This preview supports Windows x64.' }
 if (!$Store -and !$selection -and !$provider -and $Mode -eq 'All') {
@@ -158,6 +174,7 @@ if (!$provider -or ($state -eq 'needs-repair' -and $provider.State -ne 'Running'
 }
 & $providerScript Start -ProfilePath $profileDir
 Run-Python (Join-Path $storage 'cutover.py') links --request-uac $profileDir $storeDir
+Set-StorageAppearance
 if ($state -eq 'needs-repair') {
     Run-Python (Join-Path $storage 'cutover.py') verify-live $profileDir $storeDir
     return

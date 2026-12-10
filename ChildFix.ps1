@@ -45,7 +45,6 @@ if ($Action -in 'Install','Setup') {
     $setup = Join-Path $root 'Setup-Storage.ps1'
     if (!(Test-Path -LiteralPath $setup)) { throw 'The selected marketplace is serving the compatibility-only plugin. Install the shared-storage preview ref.' }
     $current = (& $setup -Mode Inspect | Out-String | ConvertFrom-Json)
-    if ($current.state -eq 'active' -or $current.state -eq 'queued') { $current; return }
     if ($current.state -eq 'needs-repair') { & $setup -Mode Repair; return }
     if (!$StorageMode -and $current.mode) { $StorageMode = $current.mode }
     if (!$StorageMode -and [Environment]::UserInteractive -and ![Console]::IsInputRedirected) {

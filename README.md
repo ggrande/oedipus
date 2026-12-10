@@ -21,6 +21,8 @@ The agent inspects the effective profile and any previous installation, locates 
 
 This preview supports Windows x64 with a local NTFS profile and store. An enterprise driver restriction or an incompatible backend can prevent activation. Setup reports the specific failure. Old native ChildFix histories need the All chats conversion for stock Desktop.
 
+In **This PC**, the local WinFsp volume appears as **Codex Oedipus Storage** with the installed ChatGPT app icon. The drive stays visible. Its network-style path lets stock Codex reopen files on the same computer. The display name belongs to that volume. Windows assigns the icon to its drive letter. Run setup again to refresh the appearance after changing the assigned letter.
+
 ## Try it with disposable chats
 
 Use Windows x64 with Codex Desktop, 64-bit CPython 3.13 or later, WinFsp, and an available drive letter between D: and Z:. The commands below use Git. [Python for Windows](https://www.python.org/downloads/windows/) · [WinFsp installer](https://winfsp.dev/rel/)

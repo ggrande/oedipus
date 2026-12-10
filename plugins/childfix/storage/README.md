@@ -24,6 +24,8 @@ The standalone worker runs after Desktop and Codex CLI exit. It inventories acti
 
 ## Operator commands
 
+Setup gives the local volume the Explorer name **Codex Oedipus Storage** and copies the installed ChatGPT icon into the user's local app data when available. It preserves other custom names and icons. To restore Windows' defaults before reusing the letter, run `python explorer.py "C:\path\to\your\store" --restore` from this directory. This command changes Explorer settings only.
+
 The plugin setup conversation handles these operations automatically. For manual operation, run from this directory in Windows PowerShell. Choose a private store path outside the profile and an unused drive letter. The link command requests Windows approval when Developer Mode is off. The two permanent symbolic links sit under the control directory. The final profile paths are user-owned NTFS junctions to those links. Codex application databases stay on their original volume.
 
 ~~~powershell
