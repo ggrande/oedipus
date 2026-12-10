@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "revision": 6,
-  "pluginGeneration": 5,
-  "pluginCommit": "f08718ab64fe674e518cf45bef62e3a6d585f8a3",
+  "revision": 7,
+  "pluginGeneration": 6,
+  "pluginCommit": "190ac3be447396813cd5d7ead0ac97b80a097438",
   "entries": [
     {
       "id": "native-0171",
