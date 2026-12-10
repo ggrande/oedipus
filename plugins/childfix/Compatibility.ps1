@@ -54,6 +54,28 @@ function Get-ChildFixSnapshot {
     }
 }
 
+function Sync-ChildFixPlugin([string]$Cli, [string]$Commit) {
+    $repo = 'https://github.com/ggrande/oedipus.git'
+    if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Invalid release commit.' }
+    $sources = & $Cli plugin marketplace list --json
+    if ($LASTEXITCODE) { throw 'Could not identify the marketplace.' }
+    $source = @(($sources | Out-String | ConvertFrom-Json).marketplaces | Where-Object {
+        $_.name -ceq 'oedipus' -and $_.marketplaceSource.sourceType -eq 'git' -and $_.marketplaceSource.source -ceq $repo
+    })
+    if ($source.Count -ne 1) { throw 'Automatic updates require the official Git marketplace.' }
+    $head = & git -c credential.interactive=never ls-remote --exit-code $repo refs/heads/main
+    if ($LASTEXITCODE -or ($head -split '\s+')[0] -cne $Commit) { throw 'Waiting for the signed release commit on main.' }
+    & $Cli plugin marketplace upgrade oedipus --json | Out-Null
+    if ($LASTEXITCODE) { throw 'Marketplace refresh failed.' }
+    $root = $source[0].root
+    $actual = & git -C $root rev-parse HEAD
+    if ($LASTEXITCODE -or $actual -cne $Commit) { throw 'Marketplace checkout does not match the signed commit.' }
+    $dirty = & git -C $root status --porcelain --untracked-files=all --ignored -- .agents/plugins plugins/childfix
+    if ($LASTEXITCODE -or $dirty) { throw 'Marketplace plugin files differ from the signed revision.' }
+    & $Cli plugin add 'childfix@oedipus' --json | Out-Null
+    if ($LASTEXITCODE) { throw 'Codex could not install the verified plugin.' }
+}
+
 function Get-ChildFixLiveBackend($Snapshot, [string]$VerifiedLegacyPath) {
     try {
         $processes = @(Get-CimInstance Win32_Process -Filter "Name='codex.exe' OR Name='ChatGPT.exe'" -ErrorAction Stop)

@@ -2,7 +2,7 @@
 param([ValidateSet('Status','Hook','Scheduled','Launch','RemoveIntegration','Refresh')][string]$Action = 'Status')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Compatibility.ps1')
-$version = '0.2.0-preview.1'
+$version = '0.2.0-preview.2'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $taskName = "Oedipus ChildFix $sid"
 $data = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Oedipus\ChildFix'
@@ -88,13 +88,10 @@ try {
         } catch { $refreshError = $_.Exception.Message }
     }
     if ($invalidCache -and ($refreshError -or !$due) -and $Action -eq 'Hook') { return }
-    $nextCommit = Get-ChildFixUpdateCommit $catalog 1
+    $nextCommit = Get-ChildFixUpdateCommit $catalog 2
     if ($nextCommit -and !$refreshError -and $Action -in 'Hook','Scheduled') {
         # Codex installs the pinned package and enforces its normal hook review.
-        & $snapshot.StockPath plugin marketplace add 'ggrande/oedipus' --ref $nextCommit --json | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'Failed to stage the signed marketplace revision.' }
-        & $snapshot.StockPath plugin add 'childfix@oedipus' --json | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'Codex could not install the staged plugin.' }
+        Sync-ChildFixPlugin $snapshot.StockPath $nextCommit
         return
     }
     $match = Find-ChildFixEntry $catalog $snapshot.Version $snapshot.Architecture $snapshot.BackendHash $snapshot.HostHash

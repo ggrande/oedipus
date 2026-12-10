@@ -9,7 +9,7 @@ ChildFix is a Windows Codex Desktop plugin for checking child-history storage co
 Run this line in PowerShell:
 
 ~~~powershell
-codex plugin marketplace add ggrande/oedipus --ref v0.2.0-preview.1; if ($LASTEXITCODE -eq 0) { codex plugin add childfix@oedipus }
+codex plugin marketplace add ggrande/oedipus --ref main; if ($LASTEXITCODE -eq 0) { codex plugin add childfix@oedipus }
 ~~~
 
 In Codex Desktop, open **Settings > Hooks**, review the ChildFix hook and start or resume a chat. Its first trusted run registers a limited-permission Windows task for the current user. The task checks every two days while the user is signed in and catches up after a missed run. Codex may require a new review if an update changes the bundled hook code. [Codex hook trust](https://learn.chatgpt.com/docs/hooks#plugin-bundled-hooks)
@@ -34,7 +34,7 @@ On a matching v0.1 backend, ChildFix checks the existing patched executable and 
 ## Publishing a compatible version
 
 1. Verify each new adapter against disposable profiles. Check sub-agent and manual-fork history after restart, actual storage sharing, and compatibility with stock-created databases. The loopback fixture in `smoke_storage.py` creates two children and a manual fork, reopens each in a fresh process, and checks the inherited text sent to the model. On stock 0.174.0-alpha.17 both children stored a literal copy in both tested history modes.
-2. For an existing adapter, update `catalog.json` with the tested compatibility data and increase `revision`. For a new adapter implementation, ship a new plugin version and generation in a commit first. Point `pluginCommit` in the next catalog at that full commit of this repository and increase `pluginGeneration`. The updater stages pinned code through Codex's plugin installer. The catalog has no executable commands or arbitrary download URLs.
+2. For an existing adapter, update `catalog.json` with the tested compatibility data and increase `revision`. For a new adapter implementation, publish the new plugin version and generation to `main` first. Point `pluginCommit` in the next catalog at that full commit and increase `pluginGeneration`. The updater verifies the published and checked-out marketplace commit and uses Codex's own plugin installer. The catalog has no executable commands or arbitrary download URLs.
 3. On the publisher's Windows account, run `.\tools\Sign-Catalog.ps1`, then `.\tests\catalog.ps1`. Publish the source catalog and `plugins/childfix/catalog.signed.json` together to the `codex/childfix-plugin` distribution branch. Consumers verify the signature before accepting a revision. The publisher's private key is in the Windows current-user cryptographic key container named `ggrande-oedipus-catalog-v1`. Back up that key through your Windows key-management process. Rotating it requires a plugin update.
 
 The v0.1 release contains the earlier native implementation and its third-party notices. This preview distributes PowerShell and metadata.

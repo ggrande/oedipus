@@ -1,6 +1,6 @@
 {
   "name": "childfix",
-  "version": "0.2.0-preview.1",
+  "version": "0.2.0-preview.2",
   "description": "Check Windows Codex Desktop compatibility and maintain a verified ChildFix launch option.",
   "license": "Apache-2.0",
   "hooks": "./hooks/hooks.json",

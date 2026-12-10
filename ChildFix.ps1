@@ -7,7 +7,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not read the installed Codex plugins.' }
 $installed = @(($raw | Out-String | ConvertFrom-Json).installed | Where-Object pluginId -eq 'childfix@oedipus')
 if ($Action -eq 'Install') {
     if ($installed.Count -and $installed[0].enabled) { Write-Output 'ChildFix is already enabled.'; return }
-    & $cli plugin marketplace add ggrande/oedipus --ref v0.2.0-preview.1
+    & $cli plugin marketplace add ggrande/oedipus --ref main
     if ($LASTEXITCODE -ne 0) { throw 'Marketplace installation failed.' }
     & $cli plugin add childfix@oedipus
     if ($LASTEXITCODE -ne 0) { throw 'Plugin installation failed.' }
