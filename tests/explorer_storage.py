@@ -1,6 +1,7 @@
 """Check the visible name and icon that Windows resolves for a disposable store."""
 import ctypes
 from ctypes import wintypes
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -24,7 +25,7 @@ def shell_value(path, flag):
 if __name__ == "__main__":
     package = subprocess.check_output(["powershell.exe","-NoProfile","-Command",
                                        "(Get-AppxPackage OpenAI.Codex).InstallLocation"], text=True).strip()
-    logo = Path(package)/"app/resources/icon-chatgpt.ico"
+    logo = Path(package)/"app/resources/chatgpt-app-dark.ico"
     with tempfile.TemporaryDirectory(prefix="childfix-shell-") as temp:
         root = Path(temp)
         store = root/"store"
@@ -32,8 +33,14 @@ if __name__ == "__main__":
             original = shell_value(drive, 0x1000)  # SHGFI_ICONLOCATION
             assert not explorer.registry_value(explorer.DRIVES + f"\\{drive.drive[0]}\\DefaultIcon", "")
             try:
+                share = volume_name(store).rsplit("/", 1)[1]
+                old = Path(os.environ["LOCALAPPDATA"])/"Oedipus"/"ChildFix"/"Explorer"/(share + ".ico")
+                old.parent.mkdir(parents=True, exist_ok=True)
+                old.write_bytes((logo.parent/"icon-chatgpt.ico").read_bytes())
+                explorer.set_owned(explorer.DRIVES + f"\\{drive.drive[0]}\\DefaultIcon", "", f'"{old}",0')
                 explorer.apply(store, logo)
                 explorer.apply(store, logo)
+                assert not old.exists()
                 assert explorer.LABEL in shell_value(drive, 0x200)  # SHGFI_DISPLAYNAME
                 assert Path(shell_value(drive, 0x1000)).read_bytes() == logo.read_bytes()
                 assert drive.samefile(Path(volume_name(store)))

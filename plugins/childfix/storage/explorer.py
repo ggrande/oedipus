@@ -4,6 +4,8 @@ import ctypes
 from ctypes import wintypes
 import os
 from pathlib import Path
+import re
+import subprocess
 from tempfile import TemporaryDirectory
 import winreg
 
@@ -53,7 +55,11 @@ def matching_drive(unc):
 def apply(store, source_icon=None, restore=False):
     unc = volume_name(store.resolve()).replace("/", "\\")
     mount_key = MOUNTS + "\\" + unc.replace("\\", "#")
-    icon = Path(os.environ["LOCALAPPDATA"])/"Oedipus"/"ChildFix"/"Explorer"/(unc.split("\\")[-1] + ".ico")
+    icon_dir = Path(os.environ["LOCALAPPDATA"])/"Oedipus"/"ChildFix"/"Explorer"
+    share = unc.split("\\")[-1]
+    # A distinct path also invalidates the icon cached by already-open Explorer windows.
+    icon = icon_dir/(share + "-outline.ico")
+    old_icon = icon_dir/(share + ".ico")
     resource = f'"{icon}",0'
     letter = None if restore else matching_drive(unc)
     changed = set_owned(mount_key, "_LabelFromReg", LABEL, restore)
@@ -70,12 +76,31 @@ def apply(store, source_icon=None, restore=False):
     # when a repair moves this particular volume. Preserve user-supplied icons.
     for candidate in "DEFGHIJKLMNOPQRSTUVWXYZ":
         key = DRIVES + f"\\{candidate}\\DefaultIcon"
+        if restore or icon.exists():
+            changed |= set_owned(key, "", f'"{old_icon}",0', remove=True)
         if candidate != letter or icon.exists():
             changed |= set_owned(key, "", resource, remove=candidate != letter)
     if restore:
         icon.unlink(missing_ok=True)
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, MOUNTS) as mounts:
+            for index in range(winreg.QueryInfoKey(mounts)[0]):
+                name = winreg.EnumKey(mounts, index)
+                if re.fullmatch(r"##childfix-local#[a-f0-9]{24}", name, re.I):
+                    key = MOUNTS + "\\" + name
+                    if registry_value(key, "OedipusLabelOwner") == unc:
+                        changed |= set_owned(key, "_LabelFromReg", LABEL, remove=True)
+                        set_owned(key, "OedipusLabelOwner", unc, remove=True)
+    if restore or icon.exists():
+        old_icon.unlink(missing_ok=True)
     if changed:
         ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)  # SHCNE_ASSOCCHANGED
+    if letter:
+        root = ctypes.c_wchar_p(letter + ":\\")
+        ctypes.windll.shell32.SHChangeNotify(0x2000, 5, root, None)  # SHCNE_UPDATEITEM, SHCNF_PATHW
+        ps = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+        subprocess.run([str(ps), "-NoProfile", "-NonInteractive", "-File",
+                        str(Path(__file__).with_name("Refresh-ExplorerView.ps1")),
+                        "-Letter", letter, "-Share", unc], check=True, timeout=15)
 
 
 if __name__ == "__main__":

@@ -4,13 +4,15 @@ ChildFix shares repeated history bytes across Codex chats on Windows. The plugin
 
 ## Install and choose your chats
 
-Run this in PowerShell, then open **ChildFix > Set up** in Codex Desktop.
+Run this in PowerShell, then open **ChildFix > Set up** in Codex Desktop. This installs the full Windows plugin for your Codex profile.
 
 ~~~powershell
 codex plugin marketplace add ggrande/oedipus --ref main; if ($LASTEXITCODE -eq 0) { codex plugin add childfix@oedipus }
 ~~~
 
 Setup asks which chats should use shared storage. The choice takes effect when Desktop exits and the worker switches the profile.
+
+If you previously installed a preview from this marketplace, run `codex plugin marketplace upgrade oedipus`, then `codex plugin add childfix@oedipus` and open **Set up** again. Check the Installed tab for version **0.3.0**.
 
 | Choice | Existing chats | New chats and forks |
 | --- | --- | --- |
@@ -19,11 +21,11 @@ Setup asks which chats should use shared storage. The choice takes effect when D
 
 The agent inspects the effective profile and any previous installation, locates or installs 64-bit Python and WinFsp, selects a free drive letter, and tests the local backend with disposable chats. Windows can ask for driver or link approval. After setup queues the selected mode, quit Desktop and its CLI so the worker can activate and verify the live folders. The registered Desktop app reopens on success. Running Set up again checks the existing installation. [Storage details and live progress](plugins/childfix/storage/README.md)
 
-This preview supports Windows x64 with a local NTFS profile and store. An enterprise driver restriction or an incompatible backend can prevent activation. Setup reports the specific failure. Old native ChildFix histories need the All chats conversion for stock Desktop.
+ChildFix supports Windows x64 with a local NTFS profile and store. An enterprise driver restriction or an incompatible backend can prevent activation. Setup reports the specific failure. Old native ChildFix histories need the All chats conversion for stock Desktop.
 
-In **This PC**, the local WinFsp volume appears as **Codex Oedipus Storage** with the installed ChatGPT app icon. The drive stays visible. Its network-style path lets stock Codex reopen files on the same computer. The display name belongs to that volume. Windows assigns the icon to its drive letter. Run setup again to refresh the appearance after changing the assigned letter.
+In **This PC**, the local WinFsp volume appears as **Codex Oedipus Storage**. Setup uses the white outline logo when the installed ChatGPT app includes it. The drive stays visible. Its network-style path lets stock Codex reopen files on the same computer. Windows assigns the icon to its drive letter. Run setup again to refresh the appearance after changing the assigned letter.
 
-## Try it with disposable chats
+## Optional test with disposable chats
 
 Use Windows x64 with Codex Desktop, 64-bit CPython 3.13 or later, WinFsp, and an available drive letter between D: and Z:. The commands below use Git. [Python for Windows](https://www.python.org/downloads/windows/) · [WinFsp installer](https://winfsp.dev/rel/)
 

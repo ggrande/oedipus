@@ -94,8 +94,10 @@ function Set-StorageAppearance {
         $package = Get-AppxPackage -Name OpenAI.Codex | Where-Object PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' | Select-Object -First 1
         $options = @()
         if ($package) {
-            $icon = Join-Path $package.InstallLocation 'app\resources\icon-chatgpt.ico'
-            if (Test-Path -LiteralPath $icon -PathType Leaf) { $options = @('--icon',$icon) }
+            foreach ($name in 'chatgpt-app-dark.ico','chatgpt-tray-dark.ico','icon-chatgpt.ico') {
+                $icon = Join-Path $package.InstallLocation "app\resources\$name"
+                if (Test-Path -LiteralPath $icon -PathType Leaf) { $options = @('--icon',$icon); break }
+            }
         }
         & $python -B (Join-Path $storage 'explorer.py') $storeDir @options
         if ($LASTEXITCODE) { throw "Explorer update exited with $LASTEXITCODE." }
@@ -125,7 +127,7 @@ if ($state -eq 'active' -or $state -eq 'queued') {
     return
 }
 if ($Mode -eq 'Repair' -and $state -ne 'needs-repair') { throw 'Repair applies to a previously completed installation.' }
-if ($platform -ine 'AMD64') { throw 'This preview supports Windows x64.' }
+if ($platform -ine 'AMD64') { throw 'ChildFix supports Windows x64.' }
 if (!$Store -and !$selection -and !$provider -and $Mode -eq 'All') {
     $defaultDisk = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($storeDir))
     if ($defaultDisk.DriveFormat -ne 'NTFS' -or $defaultDisk.AvailableFreeSpace -lt 272MB) {

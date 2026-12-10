@@ -2,7 +2,7 @@
 param([ValidateSet('Status','Hook','Scheduled','Launch','RemoveIntegration','Refresh')][string]$Action = 'Status')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Compatibility.ps1')
-$version = '0.3.0-preview.2'
+$version = '0.3.0'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $taskName = "Oedipus ChildFix $sid"
 $data = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Oedipus\ChildFix'
@@ -88,7 +88,7 @@ try {
         } catch { $refreshError = $_.Exception.Message }
     }
     if ($invalidCache -and ($refreshError -or !$due) -and $Action -eq 'Hook') { return }
-    $nextCommit = Get-ChildFixUpdateCommit $catalog 5
+    $nextCommit = Get-ChildFixUpdateCommit $catalog 6
     if ($nextCommit -and !$refreshError -and $Action -in 'Hook','Scheduled') {
         # Codex installs the pinned package and enforces its normal hook review.
         Sync-ChildFixPlugin $snapshot.StockPath $nextCommit

@@ -1,4 +1,4 @@
-# Shared rollout storage preview
+# Shared rollout storage
 
 ChildFix presents ordinary rollout files to the stock Windows Codex backend. A local WinFsp volume stores repeated byte sequences once in a private SQLite database. Per-chat timestamps, messages, tool calls, order and offsets survive. Reading a cold chat reconstructs its original logical bytes. Model context and token use are independent of the physical storage savings.
 

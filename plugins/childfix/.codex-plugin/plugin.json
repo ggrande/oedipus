@@ -1,6 +1,6 @@
 {
   "name": "childfix",
-  "version": "0.3.0-preview.2",
+  "version": "0.3.0",
   "description": "Set up local shared history storage on Windows and choose which chats to convert.",
   "license": "Apache-2.0",
   "hooks": "./hooks/hooks.json",
