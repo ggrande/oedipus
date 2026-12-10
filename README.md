@@ -1,43 +1,72 @@
+<a id="readme-top"></a>
+
+<p align="center"><img src="docs/assets/oedipus.jpg" width="520" alt="Oedipus"></p>
+
 # Oedipus ChildFix
 
-ChildFix shares repeated history bytes across Codex chats on Windows. The plugin includes the storage provider, installer and a setup conversation that runs on the user's computer.
+ChildFix saves disk space when Codex chats fork or spawn agents. Windows Desktop can read the full history of each chat while a local SQLite store keeps one copy of each identical block. ChildFix preserves the context that Codex sends to the model.
 
-## Install and choose your chats
+[Install on Windows](#getting-started) · [See the measurements](docs/measurements.md) · [Build a port](docs/porting.md) · [Report an issue](https://github.com/ggrande/oedipus/issues)
 
-Run this in PowerShell, then open **ChildFix > Set up** in Codex Desktop. This installs the full Windows plugin for your Codex profile.
+<details>
+<summary>Contents</summary>
 
-~~~powershell
-codex plugin marketplace add ggrande/oedipus --ref main; if ($LASTEXITCODE -eq 0) { codex plugin add childfix@oedipus }
-~~~
+- [Getting started](#getting-started)
+- [What we measured](#what-we-measured)
+- [Architecture](#architecture)
+- [Usage and progress](#usage-and-progress)
+- [Compatibility and updates](#compatibility-and-updates)
+- [Publishing a compatible version](#publishing-a-compatible-version)
+- [Contact and credits](#contact-and-credits)
 
-Setup asks which chats should use shared storage. The choice takes effect when Desktop exits and the worker switches the profile.
+</details>
 
-If you previously installed a preview from this marketplace, run `codex plugin marketplace upgrade oedipus`, then `codex plugin add childfix@oedipus` and open **Set up** again. Check the Installed tab for version **0.3.0**.
+## Getting started
 
-| Choice | Existing chats | New chats and forks |
-| --- | --- | --- |
-| **Only new chats** | Remain ordinary NTFS files, visible and writable through Desktop. | Use shared storage. |
-| **All chats** | Each replacement is committed and verified before the worker reclaims the original. The store then holds the only local copy unless you kept a backup. | Use shared storage. |
+Use Windows x64 with Codex Desktop, the Codex CLI on your PATH, and a local NTFS profile and store. Setup locates or installs 64-bit Python and WinFsp. Driver policy or a backend that fails the disposable test can prevent activation. macOS and Linux developers can start with the [porting blueprint](docs/porting.md).
 
-The agent inspects the effective profile and any previous installation, locates or installs 64-bit Python and WinFsp, selects a free drive letter, and tests the local backend with disposable chats. Windows can ask for driver or link approval. After setup queues the selected mode, quit Desktop and its CLI so the worker can activate and verify the live folders. The registered Desktop app reopens on success. Running Set up again checks the existing installation. [Storage details and live progress](plugins/childfix/storage/README.md)
+1. In PowerShell, install the marketplace and plugin.
 
-ChildFix supports Windows x64 with a local NTFS profile and store. An enterprise driver restriction or an incompatible backend can prevent activation. Setup reports the specific failure. Old native ChildFix histories need the All chats conversion for stock Desktop.
+   ~~~powershell
+   codex plugin marketplace add ggrande/oedipus --ref main; if ($LASTEXITCODE -eq 0) { codex plugin add childfix@oedipus }
+   ~~~
 
-In **This PC**, the local WinFsp volume appears as **Codex Oedipus Storage**. Setup uses the white outline logo when the installed ChatGPT app includes it. The drive stays visible. Its network-style path lets stock Codex reopen files on the same computer. Windows assigns the icon to its drive letter. Run setup again to refresh the appearance after changing the assigned letter.
+2. In Codex Desktop, open **ChildFix → Set up** and choose which chats to store.
 
-## Optional test with disposable chats
+   | Choice | Existing chats | New chats and forks |
+   | --- | --- | --- |
+   | **Only new chats** | Keep their ordinary NTFS files. Desktop can still read, update and archive them. | Use shared blocks. |
+   | **All chats** | The worker verifies each replacement before reclaiming its original. Afterward the store holds the only local copy unless you kept a backup. | Use shared blocks. |
 
-Use Windows x64 with Codex Desktop, 64-bit CPython 3.13 or later, WinFsp, and an available drive letter between D: and Z:. The commands below use Git. [Python for Windows](https://www.python.org/downloads/windows/) · [WinFsp installer](https://winfsp.dev/rel/)
+3. Setup checks your profile, selects a free drive letter and tests the backend with disposable chats. Approve Windows driver or link requests if prompted. Once setup reports that the change is queued, quit Desktop and any Codex CLI using the profile. The worker verifies the mounted histories and reopens the registered Desktop app.
 
-~~~powershell
-git clone https://github.com/ggrande/oedipus.git
-cd oedipus
-python -u .\tests\shared_storage.py
-~~~
+Upgrading from a preview? Run `codex plugin marketplace upgrade oedipus`, then `codex plugin add childfix@oedipus`, and reopen **Set up**. The Installed tab should show **0.3.0**. Profiles using native v0.1 histories require **All chats** for stock Desktop.
 
-The terminal shows the backend version, mounting, chat creation, fresh-process resumes, shared bytes and restart verification. The trial creates four synthetic chats in each history mode using a temporary profile and a loopback model. The last line starts with **Preview passed** when all checks succeed. Your usual Desktop session can stay open.
+## What we measured
 
-The shared store has completed a live cutover on Windows Desktop 26.1201.5006.0 with backend 0.174.0-alpha.17. Exporting a full copy after reclamation requires disk space.
+On one Windows installation, **21 existing child chats matched their pre-migration SHA-256 hashes byte for byte**. Those files held **387.2 MiB** of history with **179.0 MiB** of distinct uncompressed blocks. For 12 children spawned later, **183.2 MiB** of history contained **31.2 MiB** of distinct blocks. SQLite indexes and compression affect the final disk footprint.
+
+In the same workload, median first-request input was **156,090 tokens before** and **164,111 after**. The sample showed no reduction in model context. The controlled Windows trial also verified that children and a manual fork could resume with their inherited text. [Measurements, sample sizes and reproduction](docs/measurements.md)
+
+## Architecture
+
+```mermaid
+flowchart TD
+    D[Codex Desktop or CLI] --> R[Active and archived rollout paths]
+    R --> V[Local WinFsp volume]
+    V --> S[SQLite file map and shared blocks]
+    V -->|Only new chats mode| N[Retained NTFS files for existing chats]
+    D --> A[Codex application databases on the original volume]
+    W[Offline cutover worker] -->|Verifies files before activation| V
+```
+
+On writes, the provider splits a file into blocks and hashes them. Each file has its own list of offsets. Two children can reference the same stored block at different offsets. On reads, the provider reconstructs the requested byte range. The SQLite store and Windows provider run on the user’s device. [Storage implementation](plugins/childfix/storage/store.py) · [Components and porting blueprint](docs/porting.md)
+
+## Usage and progress
+
+In **This PC**, the local WinFsp volume appears as **Codex Oedipus Storage**. Its network-style path lets stock Codex reopen files locally across Desktop updates. The drive stays visible. Setup uses the installed ChatGPT icon when available. Run **Set up** again to verify the installation or refresh the drive appearance.
+
+To watch a queued migration from a separate terminal, run `Watch-Migration.ps1` from the storage directory. To try ChildFix on disposable chats first, use the Windows test in the measurement guide. [Live progress and recovery](plugins/childfix/storage/README.md) · [Disposable trial](docs/measurements.md#reproduce-the-windows-trial)
 
 ## Compatibility updater and terminal setup
 
@@ -68,3 +97,11 @@ On a matching v0.1 backend, ChildFix checks the existing patched executable and 
 3. On the publisher's Windows account, run `.\tools\Sign-Catalog.ps1`, then `.\tests\catalog.ps1`. Publish the source catalog and `plugins/childfix/catalog.signed.json` together to the `codex/childfix-plugin` distribution branch. Consumers verify the signature before accepting a revision. The publisher's private key is in the Windows current-user cryptographic key container named `ggrande-oedipus-catalog-v1`. Back up that key through your Windows key-management process. Rotating it requires a plugin update.
 
 The v0.1 release contains the earlier native implementation and its third-party notices.
+
+## Contact and credits
+
+Report bugs or propose a port through [GitHub issues](https://github.com/ggrande/oedipus/issues). Reach Gregory Grande on [LinkedIn](https://www.linkedin.com/in/gregorygrande) or support the project on [Ko-fi](https://ko-fi.com/grandiose).
+
+Oedipus is distributed under [Apache 2.0](LICENSE). Third-party credits are in [NOTICE](NOTICE). The README follows [Best-README-Template](https://github.com/othneildrew/Best-README-Template). The Windows provider uses [WinFsp](https://winfsp.dev/) and [mfusepy](https://pypi.org/project/mfusepy/).
+
+[Back to top](#readme-top)
