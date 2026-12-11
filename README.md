@@ -26,6 +26,7 @@ ChildFix saves disk space when Codex chats fork or spawn agents. Windows Desktop
 
 - [Getting started](#getting-started)
 - [Architecture](#architecture)
+- [Prior art and research](#prior-art-and-research)
 - [Usage and progress](#usage-and-progress)
 - [Compatibility and updates](#compatibility-and-updates)
 - [Publishing a compatible version](#publishing-a-compatible-version)
@@ -67,6 +68,22 @@ flowchart TD
 ```
 
 On writes, the provider splits a file into blocks and hashes them. Each file has its own list of offsets. Two children can reference the same stored block at different offsets. On reads, the provider reconstructs the requested byte range. The SQLite store and Windows provider run on the user’s device. [Storage implementation](plugins/childfix/storage/store.py) · [Components and porting blueprint](docs/porting.md)
+
+On one Windows profile, **98 children across six parents shared 92.0% of their inherited history bytes with their own parent**. The children could read 891.1 MiB of inherited history. Of that, 819.6 MiB referenced blocks also present in the parent files. [Measurements and scope](docs/measurements.md)
+
+## Prior art and research
+
+**Why share parent history?** A Codex user traced 731.5 GiB of logical rollout data to 2,393 children of one parent. Contributors asked for children to reference inherited records and write only their own additions. A separate request proposed preloading one context and spawning several workers with small individual tasks. OpenAI closed the batch-spawn request for insufficient votes. Oedipus v0.1 verified parent references for paginated manual forks and shared inherited records for sub-agents on its patched Windows build. [Disk-usage report and proposed fix](https://github.com/openai/codex/issues/34061#issuecomment-5013254179) · [Batch-spawn request](https://github.com/openai/codex/issues/18683) · [Oedipus v0.1 verification](https://github.com/ggrande/oedipus/blob/v0.1.0/README.md#what-was-verified)
+
+| Work | What it demonstrates |
+| --- | --- |
+| Venti (FAST 2002) | Identical file blocks can share a content-derived address. A reader can recover the original bytes even when multiple files reference the same block. This is the storage principle ChildFix uses. [Quinlan and Dorward](https://www.usenix.org/conference/fast-02/presentation/venti-new-approach-archival-data-storage) |
+| PagedAttention and SGLang | At inference time, a serving engine can share attention state across requests. PagedAttention shares memory blocks, and SGLang’s RadixAttention reuses computation for common token prefixes. These experiments evaluated serving systems. ChildFix’s Windows tests measure files on disk. [PagedAttention](https://arxiv.org/abs/2309.06180) · [SGLang](https://arxiv.org/abs/2312.07104) |
+| BabelTele | Zhu and colleagues tested whether a shorter textual representation could carry useful information between models. They found that results depended on the task and the models encoding and reading it. This is relevant to writing smaller handoffs when a child can work without the full transcript. [BabelTele preprint](https://arxiv.org/abs/2606.19857) |
+
+Two related tools explored in the earlier project discussion are **codex-vault**, which archives and restores Codex sessions and tests their reconstruction, and **Distill**, a coding-agent harness designed to reduce the tokens needed for a task. [codex-vault](https://github.com/nassim-arifette/codex-vault) · [Distill](https://github.com/samuelfaj/distill)
+
+**What Codex already shares.** Users have also requested that forked children inherit the parent’s prompt-cache routing. An early upstream proposal to preserve fork cache state closed without merging. A community fork implements parent cache-key inheritance. OpenAI subsequently merged cache affinity for ephemeral root forks, and upstream tests cover inheritance of cache-key policy by API-key sub-agents. These are specific paths. A matching key alone cannot guarantee a server cache hit for every persistent Desktop child. [User report](https://github.com/openai/codex/issues/24704) · [Early proposal](https://github.com/openai/codex/pull/20909) · [Community implementation](https://github.com/john-lu-ptc/codex/pull/1) · [Merged fork change](https://github.com/openai/codex/pull/44862) · [Upstream sub-agent test](https://github.com/openai/codex/blob/55616cb8eac4e7e05162eed041442bc3e6854fba/codex-rs/core/tests/suite/prompt_cache_key.rs#L87)
 
 ## Usage and progress
 
