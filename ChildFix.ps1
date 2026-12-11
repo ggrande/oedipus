@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param([Parameter(Position=0)][ValidateSet('Install','Setup','Status','Refresh','Uninstall')][string]$Action='Status',
-      [ValidateSet('New','All')][string]$StorageMode)
+      [ValidateSet('New','All')][string]$StorageMode,
+      [ValidateSet('Scoped','Brief','Off')][string]$HandoffMode)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'plugins\childfix\Compatibility.ps1')
 $cli = Get-ChildFixCli
@@ -44,6 +45,20 @@ if ($Action -in 'Install','Setup') {
     $root = Split-Path $runner
     $setup = Join-Path $root 'Setup-Storage.ps1'
     if (!(Test-Path -LiteralPath $setup)) { throw 'The selected marketplace is serving the compatibility-only plugin. Install the shared-storage preview ref.' }
+    $handoffs = Join-Path $root 'Handoffs.ps1'
+    $handoffOnly = $HandoffMode -and !$StorageMode
+    if (Test-Path -LiteralPath $handoffs) {
+        $saved = & $handoffs -Mode Status
+        if (!$HandoffMode -and $saved -eq 'Unconfigured' -and [Environment]::UserInteractive -and ![Console]::IsInputRedirected) {
+            $pick = Read-Host 'Choose Scoped for scoped handoffs, Brief for scoped handoffs with terse worker replies, Off for Codex defaults, or Enter to defer'
+            if ($pick -in 'Scoped','Brief','Off') { $HandoffMode = $pick }
+        }
+        if ($HandoffMode) {
+            $saved = & $handoffs -Mode $HandoffMode
+            Write-Output "ChildFix handoffs: $saved. Review ChildFix in Codex Settings > Hooks if prompted."
+        }
+    } elseif ($HandoffMode) { throw 'Upgrade ChildFix to a version that supports handoffs.' }
+    if ($handoffOnly) { return }
     $current = (& $setup -Mode Inspect | Out-String | ConvertFrom-Json)
     if ($current.state -eq 'needs-repair') { & $setup -Mode Repair; return }
     if (!$StorageMode -and $current.mode) { $StorageMode = $current.mode }

@@ -1,11 +1,21 @@
 ---
 name: setup
-description: Guide the user through installing ChildFix shared chat storage on Windows, choosing a history scope, and verifying or repairing an existing installation.
+description: Set up or change ChildFix scoped sub-agent handoffs and shared chat storage in local Codex on Windows. Verify or repair an existing setup.
 ---
 
-Resolve the plugin root two directories above this file. On Windows, run the bundled `Setup-Storage.ps1 -Mode Inspect` with Windows PowerShell and read its JSON. Use the effective Codex profile, including `CODEX_HOME`. Also run `Get-HookSetup.ps1` from the user's workspace to check the compatibility updater. Windows x64, a local NTFS profile and a working Codex Desktop backend are the supported environment.
+Resolve the plugin root two directories above this file. Use Windows PowerShell and the effective Codex profile, including `CODEX_HOME`. Run `Get-HookSetup.ps1` from the user's workspace to check hook availability. For storage onboarding or repair, also run `Setup-Storage.ps1 -Mode Inspect` and read its JSON. Windows x64, a local NTFS profile and a working Codex Desktop backend are the supported storage environment.
 
-For a fresh installation, ask **“Which chats should use ChildFix?”** and wait for a choice. Explain these options before acting:
+Read the current handoff preference with the bundled `Handoffs.ps1 -Mode Status`. During onboarding, offer these independent choices alongside the storage question. A user asking only about handoffs can set them without a storage cutover.
+
+- **Scoped** (recommended). Give each authorized worker a self-contained assignment. Choose full history when important decisions cannot be captured reliably in a short handoff or when requested.
+- **Brief**. Use scoped handoffs and concise, evidence-bearing worker replies. User-facing replies keep their usual style.
+- **Off**. Use Codex's own delegation defaults.
+
+Use the user's stated preference, including a choice already made in this chat. Save it with `Handoffs.ps1 -Mode Scoped`, `Brief` or `Off` and verify it with `-Mode Status`. A deferred choice leaves the current setting in place. On repeat setup, report the saved choice and offer to change it. For Scoped or Brief, check `handoffHooks` in the hook inventory. If it reports `needs-review` or `disabled`, direct the user to Settings > Hooks to review or enable ChildFix; for `unconfirmed`, report that this workspace could not confirm both hooks. A saved choice takes effect at the next matching trusted hook. The plugin guides local Codex sessions and restores its guidance after root compaction. It does not replace the hosted summary.
+
+During onboarding, also offer an optional change to the compaction prompt on compatible providers. Keep Codex's default unless the user selects a style. For a compaction request read [compaction prompt setup](compaction.md). Caveman-style and experimental BabelTele-inspired compaction are independent of Brief worker replies. For a handoff-only or compaction-only request, finish after reporting the chosen setting and its availability.
+
+For a fresh storage installation, ask **“Which chats should use ChildFix?”** and wait for a choice. Explain these options before acting:
 
 - **Only new chats.** Keep existing histories as ordinary NTFS files. They remain visible, writable and archivable through Desktop. New chats and forks use shared storage.
 - **All chats.** Convert existing and future chats. For each existing file the installer verifies the replacement and then reclaims the original. After reclamation the store is the only local copy unless the user kept a separate backup.

@@ -52,10 +52,17 @@ try {
     $process.Dispose()
 }
 
-$hooks = @($inventory.data | ForEach-Object { $_.hooks } | Where-Object {
-    $_.pluginId -ceq 'childfix@oedipus' -and $_.eventName -ceq 'sessionStart' -and $_.source -ceq 'plugin'
+$pluginHooks = @($inventory.data | ForEach-Object { $_.hooks } | Where-Object {
+    $_.pluginId -ceq 'childfix@oedipus' -and $_.source -ceq 'plugin'
 })
+$hooks = @($pluginHooks | Where-Object { $_.eventName -ceq 'sessionStart' -and $_.command -like "*'ChildFix.ps1'*" })
 $state = if ($hooks.Count -ne 1) { 'unconfirmed' } elseif (!$hooks[0].enabled) { 'disabled' } else { $hooks[0].trustStatus }
+$handoffs = @($pluginHooks | Where-Object { $_.command -like "*'Handoffs.ps1'*" })
+$handoffState = if (@($handoffs | Where-Object eventName -eq sessionStart).Count -ne 1 -or
+    @($handoffs | Where-Object eventName -eq subagentStart).Count -ne 1) { 'unconfirmed' }
+    elseif (@($handoffs | Where-Object { !$_.enabled }).Count) { 'disabled' }
+    elseif (@($handoffs | Where-Object { $_.trustStatus -notin 'trusted','managed' }).Count) { 'needs-review' }
+    else { 'trusted' }
 
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $runner = Join-Path $PSScriptRoot 'ChildFix.ps1'
@@ -85,4 +92,4 @@ $next = switch ($state) {
     }
     default { 'Codex could not confirm this plugin hook. Check that ChildFix and plugin hooks are enabled in this workspace.' }
 }
-[pscustomobject]@{hook=$state; schedule=$schedule; next=$next} | ConvertTo-Json
+[pscustomobject]@{hook=$state; handoffHooks=$handoffState; schedule=$schedule; next=$next} | ConvertTo-Json

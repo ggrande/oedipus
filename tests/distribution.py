@@ -39,6 +39,10 @@ Sync-ChildFixPlugin (Get-Command codex.exe).Source $commit
     assert (plugin / manifest["extensions"]["com.openai"]["onboardingSkill"]).is_file()
     setup = json.loads(run("powershell.exe", "-NoProfile", "-File", str(plugin / "Get-HookSetup.ps1")))
     assert setup["hook"] == "untrusted", setup
+    assert setup["handoffHooks"] == "needs-review", setup
+    preference = plugin / "Handoffs.ps1"
+    assert run("powershell.exe", "-NoProfile", "-File", str(preference)) == "Unconfigured"
+    assert run("powershell.exe", "-NoProfile", "-File", str(preference), "-Mode", "Emit") == ""
     run("codex","plugin","remove","childfix@oedipus")
     run("codex","plugin","marketplace","remove","oedipus")
     print(f"GitHub install, signed catalog verification, preview.1 to {version} update and removal passed.")

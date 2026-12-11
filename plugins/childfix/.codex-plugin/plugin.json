@@ -1,7 +1,7 @@
 {
   "name": "childfix",
-  "version": "0.3.0",
-  "description": "Set up local shared history storage on Windows and choose which chats to convert.",
+  "version": "0.4.0",
+  "description": "Set up shared chat storage and optional scoped sub-agent handoffs in Codex on Windows.",
   "license": "Apache-2.0",
   "hooks": "./hooks/hooks.json",
   "skills": "./skills/",
@@ -12,7 +12,7 @@
   },
   "interface": {
     "displayName": "ChildFix",
-    "shortDescription": "Set up shared storage for new or all chats",
+    "shortDescription": "Set up shared storage and scoped handoffs",
     "category": "Developer Tools"
   }
 }

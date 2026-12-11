@@ -53,7 +53,13 @@ Use Windows x64 with Codex Desktop, the Codex CLI on your PATH, and a local NTFS
 
 3. Setup checks your profile, selects a free drive letter and tests the backend with disposable chats. Approve Windows driver or link requests if prompted. Once setup reports that the change is queued, quit Desktop and any Codex CLI using the profile. The worker verifies the mounted histories and reopens the registered Desktop app.
 
-Upgrading from a preview? Run `codex plugin marketplace upgrade oedipus`, then `codex plugin add childfix@oedipus`, and reopen **Set up**. The Installed tab should show **0.3.0**. Profiles using native v0.1 histories require **All chats** for stock Desktop.
+Upgrading from a preview? Run `codex plugin marketplace upgrade oedipus`, then `codex plugin add childfix@oedipus`, and reopen **Set up**. The Installed tab should show **0.4.0**. Profiles using native v0.1 histories require **All chats** for stock Desktop.
+
+**Optional sub-agent handoffs.** In **Set up**, choose **Scoped** to give independent workers a small assignment with the goal, relevant files, key decisions and a completion check. The parent can pass full history when the task requires it. **Brief** also asks workers for concise findings that retain evidence and uncertainty. **Off** uses the usual Codex behavior. You can change this independently of storage or leave it unconfigured. Existing installations opt in through **Set up**. Review the ChildFix hooks under **Settings > Hooks** when prompted.
+
+The choice applies to local Windows Codex chats in the selected profile wherever the hooks are enabled and trusted. Codex receives the guidance on a new, resumed, cleared or forked chat, when a sub-agent starts, and after root context compaction. The model chooses the handoff on each delegation. This guides future requests and preserves existing transcripts. The plugin does not customize the hosted ChatGPT compactor. [Codex hook lifecycle](https://learn.chatgpt.com/docs/hooks#sessionstart)
+
+**Optional compaction prompt.** On Codex providers that use the local compaction prompt, **Set up** can append a Caveman-style or experimental BabelTele-inspired instruction to your existing summary prompt. You can restore the original in the same workflow. The default OpenAI route on the tested Windows build uses remote compaction and ignores both prompt overrides. [Prompts, setup and reversal](plugins/childfix/skills/setup/compaction.md) · [Provider configuration](https://learn.chatgpt.com/docs/config-file/config-reference)
 
 ## Architecture
 
