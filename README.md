@@ -12,7 +12,15 @@
 
 <h1 align="center">Oedipus ChildFix</h1>
 
-ChildFix saves disk space when Codex chats fork or spawn agents. Windows Desktop can read the full history of each chat while a local SQLite store keeps one copy of each identical block. For independent work, an optional handoff setting also helps parent chats start workers with a short assignment.
+ChildFix lets Codex Desktop keep complete chats while storing identical history blocks once. Its optional scoped handoffs let a parent give each independent worker a short assignment.
+
+## Measured on one Windows profile
+
+| 85% fewer input tokens on the median first request | 50.5% fewer estimated first-request credits | 73% smaller chat-history store |
+| --- | --- | --- |
+| **173,847 → 26,617** input tokens per worker | **52.19 → 25.81** estimated Standard-speed credits per group of 50 workers | **42.20 GiB** of readable history in **11.47 GiB** on disk, a **30.73 GiB** difference |
+
+**Ponytail was active in both groups.** One parent chat launched 50 GPT-6 Sol workers with inherited history, then 50 with Oedipus scoped handoffs. The token and credit figures cover their opening requests. The workers received different assignments. The storage measurement covers all 2,908 history files in the profile at the time of the snapshot. [Worker comparison](docs/measurements.md#scoped-handoffs-in-live-chats) · [Storage measurements](docs/measurements.md#storage-after-a-live-cutover)
 
 <p align="center">
   <a href="#getting-started">Install on Windows</a> ·
@@ -61,7 +69,7 @@ Codex already supports starting a worker without the parent transcript through `
 
 Review the ChildFix hooks under **Settings > Hooks** when prompted. Trusted hooks in the selected Windows profile deliver the preference when a chat starts, resumes, clears or forks, when a sub-agent starts, and after root context compaction. The parent chooses how much history each worker needs. [Codex hook lifecycle](https://learn.chatgpt.com/docs/hooks#sessionstart)
 
-On one Windows profile, eight parents explicitly chose scoped handoffs for **58 of 58 workers** after receiving the instruction. In the busiest parent chat, median first-request input fell from **173,847 to 26,617 tokens (85% lower)** across two groups of 50 GPT-6 Sol workers. At published Standard-speed rates, those first requests totaled an estimated **52.19 and 25.81 credits**, respectively. The groups received different assignments. Whole-task cost and answer quality remain unmeasured. [Measurement method and token counts](docs/measurements.md#scoped-handoffs-in-live-chats)
+During the four-hour observation on Windows, eight parents explicitly chose scoped handoffs for **58 of 58 workers** after receiving the instruction. [Measurement method and token counts](docs/measurements.md#scoped-handoffs-in-live-chats)
 
 ### Optional compaction prompt
 

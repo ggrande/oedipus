@@ -9,6 +9,8 @@ A Windows x64 profile completed an **All chats** cutover on December 10, 2026 at
 | Dec 10 at 21:13 | 2,822 | 40.53 GiB | 11.18 GiB | 29.35 GiB |
 | Dec 11 at 15:09 | 2,908 | 42.20 GiB | 11.47 GiB | 30.73 GiB |
 
+At the December 11 snapshot, the store occupied **72.8% less space** than the readable file lengths it represented. The 30.73 GiB difference includes both shared blocks and compression.
+
 Over that interval the histories grew by **1.67 GiB** and the store grew by **0.29 GiB**. Comparing the unrounded byte counts gives **82.7% less growth** in the store. These figures include compression and SQLite overhead. Windows free space also changes when unrelated files change.
 
 **Direct parent sharing.** We checked all 98 direct children recorded across six parents from cutover through Dec 11 at 15:09 UTC. For each child we verified block hashes and offsets, excluded its own file header, and counted bytes up to its recorded inheritance boundary. We compared those byte ranges with the block hashes in that child’s actual parent rollout at measurement time. Of **891.1 MiB** of inherited records, **819.6 MiB (92.0%)** referenced the same blocks as the parent. This comparison counts only the overlapping bytes when a block crosses a boundary. It measures shared file content, independent of compression or prompt caching.
@@ -32,6 +34,8 @@ All 21 pre-existing files matched both the raw and logical SHA-256 hashes in the
 On December 12, 2026, the first recorded ChildFix Scoped instruction appeared at 02:21:12 UTC. Through 06:21:30 UTC, eight parent chats on that Windows profile created 58 workers after receiving the instruction. All 58 successful spawn calls explicitly set `fork_turns="none"`. Each child's creation record confirmed that it started without the parent transcript. The median assignment was 1,228 characters. A scoped worker still receives its own instructions, tools and task.
 
 The busiest parent created 50 of those workers. We compared them with its 50 most recent workers that inherited history before the instruction appeared. All 100 used GPT-6 Sol. For each worker we counted its first positive `last_token_usage` after its own `task_started` event, skipping any inherited records. Input includes cached tokens. Medians are rounded to the nearest whole token.
+
+The profile owner confirmed that Ponytail was active for all 100 workers. All 50 scoped workers' startup records also contained the project instruction to prioritize Ponytail for coding tasks. The baseline used Ponytail with inherited history. The later group used Ponytail with Oedipus scoped handoffs.
 
 | First-request measurement | 50 inherited-history workers | 50 scoped workers |
 | --- | ---: | ---: |
