@@ -14,20 +14,20 @@
 
 ChildFix lets Codex Desktop keep complete chats while storing identical history blocks once. Its optional scoped handoffs let a parent give each independent worker a short assignment.
 
-## Measured on one Windows profile
-
-| 85% fewer input tokens on the median first request | 50.5% fewer estimated first-request credits | 73% smaller chat-history store |
-| --- | --- | --- |
-| **173,847 → 26,617** input tokens per worker | **52.19 → 25.81** estimated Standard-speed credits per group of 50 workers | **42.20 GiB** of readable history in **11.47 GiB** on disk, a **30.73 GiB** difference |
-
-**Ponytail was active in both groups.** One parent chat launched 50 GPT-6 Sol workers with inherited history, then 50 with Oedipus scoped handoffs. The token and credit figures cover their opening requests. The workers received different assignments. The storage measurement covers all 2,908 history files in the profile at the time of the snapshot. [Worker comparison](docs/measurements.md#scoped-handoffs-in-live-chats) · [Storage measurements](docs/measurements.md#storage-after-a-live-cutover)
-
 <p align="center">
   <a href="#getting-started">Install on Windows</a> ·
   <a href="docs/measurements.md">See the measurements</a> ·
   <a href="docs/porting.md">Build a port</a> ·
   <a href="https://github.com/ggrande/oedipus/issues">Report an issue</a>
 </p>
+
+## Measured results
+
+| 85% fewer input tokens on the median first request | 50.5% fewer estimated first-request credits | 73% smaller chat-history store |
+| --- | --- | --- |
+| **173,847 → 26,617** input tokens per worker | **52.19 → 25.81** estimated Standard-speed credits per group of 50 workers | **42.20 GiB** of readable history in **11.47 GiB** on disk, a **30.73 GiB** difference |
+
+**Ponytail was active in both groups.** One parent chat launched 50 GPT-6 Sol workers with inherited history, then 50 with Oedipus scoped handoffs. The token and credit figures cover their opening requests. The workers received different assignments. The storage measurement covers all 2,908 history files in the profile at the time of the snapshot. [Worker comparison](docs/measurements.md#scoped-handoffs-in-live-chats) · [Storage measurements](docs/measurements.md#storage-after-a-live-cutover)
 
 <details>
 <summary>Contents</summary>
