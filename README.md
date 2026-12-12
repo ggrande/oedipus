@@ -34,6 +34,7 @@ ChildFix lets Codex Desktop keep complete chats while storing identical history 
 
 - [Getting started](#getting-started)
 - [Architecture](#architecture)
+- [DeepSWE pilot](#deepswe-pilot)
 - [Prior art and research](#prior-art-and-research)
 - [Usage and progress](#usage-and-progress)
 - [Compatibility and updates](#compatibility-and-updates)
@@ -90,6 +91,33 @@ flowchart TD
 On writes, the provider splits a file into blocks and hashes them. Each file has its own list of offsets. Two children can reference the same stored block at different offsets. On reads, the provider reconstructs the requested byte range. The SQLite store and Windows provider run on the user’s device. [Storage implementation](plugins/childfix/storage/store.py) · [Components and porting blueprint](docs/porting.md)
 
 On one Windows profile, **98 children across six parents shared 92.0% of their inherited history bytes with their own parent**. The children could read 891.1 MiB of inherited history. Of that, 819.6 MiB referenced blocks also present in the parent files. [Measurements and scope](docs/measurements.md)
+
+## DeepSWE pilot
+
+We ran [DeepSWE’s cattrs error recovery task](https://github.com/datacurve-ai/deep-swe/tree/0b9fabbb63b9104d678fe965e1632f2dd9eaa2ea/tasks/cattrs-partial-structuring-recovery) twice on Windows, once with full history and once with a scoped handoff. Both runs started from the same code and briefing with Ponytail and ChildFix storage enabled. Each parent delegated one independent review. Both parents and both workers used GPT-6 Sol at Ultra.
+
+![Full history used 36,690 input tokens on the worker’s first request and the final patch passed 75 of 76 checks. Scoped used 18,464 tokens and the patch passed all 76 checks.](docs/assets/deepswe-handoffs.svg)
+
+The scoped worker started with **49.7% fewer input tokens**. Both patches passed all seven regression checks. The scoped patch also passed all 69 feature checks. The full-history patch missed one case where a failed conversion should set an optional field to `None`.
+
+<details>
+<summary>Run totals and grading method</summary>
+
+| Parent and worker combined | Full history | Scoped |
+| --- | ---: | ---: |
+| Model requests | 134 | 50 |
+| Input tokens, including cached input | 10,881,410 | 3,538,147 |
+| Cached input tokens | 10,756,992 | 3,391,104 |
+| Output tokens, including reasoning | 59,178 | 47,818 |
+| Estimated Standard-speed credits | 74.80 | 36.26 |
+
+The scoped run used 67.5% fewer input tokens and an estimated 51.5% fewer credits overall. These totals count all requests, including retries. With one run per mode and different request counts, we can’t attribute the whole difference to the handoff.
+
+The first worker request was cheaper with full history. It reused 29,440 cached tokens and cost an estimated 0.61 credits, compared with 1.03 credits for the scoped worker with no cache hit. We estimated credits from local token counts using the [Codex rate card](https://learn.chatgpt.com/docs/pricing).
+
+The check counts come from the **final workspace patches**. DeepSWE’s default collector read the primary checkout’s Git `HEAD` and missed final edits, so both runs initially scored zero. We collected the final changes against the same base commit and graded each patch locally in a fresh Linux container with DeepSWE’s unmodified verifier.
+
+</details>
 
 ## Prior art and research
 
