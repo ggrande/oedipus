@@ -4,8 +4,7 @@
   <a href="https://github.com/ggrande/oedipus/forks"><img alt="Forks" src="https://img.shields.io/github/forks/ggrande/oedipus?style=for-the-badge&amp;label=Forks&amp;color=156692"></a>
   <a href="https://github.com/ggrande/oedipus/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/ggrande/oedipus?style=for-the-badge&amp;label=Stars&amp;color=156692"></a>
   <a href="https://github.com/ggrande/oedipus/issues"><img alt="Open issues" src="https://img.shields.io/github/issues/ggrande/oedipus?style=for-the-badge&amp;label=Open%20issues&amp;color=936200"></a>
-  <a href="https://github.com/ggrande/oedipus/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/ggrande/oedipus?style=for-the-badge&amp;label=License&amp;color=00875f"></a>
-  <a href="https://www.linkedin.com/in/gregorygrande"><img alt="Gregory Grande on LinkedIn" src="https://img.shields.io/badge/LinkedIn-Gregory%20Grande-0A66C2?style=for-the-badge"></a>
+  <a href="https://www.linkedin.com/in/gregorygrande"><img alt="Gregory Grande on LinkedIn" src="https://img.shields.io/badge/LinkedIn-Greg%20Grande-0A66C2?style=for-the-badge"></a>
   <a href="https://ko-fi.com/grandiose"><img alt="Support Oedipus on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support-B44B48?style=for-the-badge&amp;logo=kofi&amp;logoColor=white"></a>
 </p>
 
