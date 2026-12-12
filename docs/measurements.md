@@ -27,9 +27,25 @@ The original comparison followed direct Ultra children of one long-running paren
 
 All 21 pre-existing files matched both the raw and logical SHA-256 hashes in the pre-cutover inventory. Their 387.2 MiB of ordinary file content was represented by 179.0 MiB of distinct block content before compression and database overhead. The 12 later children had no pre-cutover originals.
 
+## Scoped handoffs in live chats
+
+On December 12, 2026, the first recorded ChildFix Scoped instruction appeared at 02:21:12 UTC. Through 06:21:30 UTC, eight parent chats on that Windows profile created 58 workers after receiving the instruction. All 58 successful spawn calls explicitly set `fork_turns="none"`. Each child's creation record confirmed that it started without the parent transcript. The median assignment was 1,228 characters. A scoped worker still receives its own instructions, tools and task.
+
+The busiest parent created 50 of those workers. We compared them with its 50 most recent workers that inherited history before the instruction appeared. All 100 used GPT-6 Sol. For each worker we counted its first positive `last_token_usage` after its own `task_started` event, skipping any inherited records. Input includes cached tokens. Medians are rounded to the nearest whole token.
+
+| First-request measurement | 50 inherited-history workers | 50 scoped workers |
+| --- | ---: | ---: |
+| Median input tokens per worker | 173,847 | 26,617 |
+| Input tokens across the group | 8,734,246 | 1,331,639 |
+| Of those, cached input tokens | 8,682,496 | 1,025,408 |
+| Output tokens across the group | 24,744 | 21,491 |
+| Estimated Standard-speed credits across the group | 52.19 | 25.81 |
+
+The median starting input was 84.7% lower. Estimated first-request credits were 50.5% lower. The estimate uses 50 credits per million uncached input tokens, 5 per million cached input tokens and 250 per million output tokens. It covers only the first worker requests and comes from local usage counters. The two groups performed different tasks, so the comparison cannot establish savings per completed task or an effect on answer quality. [Codex credit rates](https://learn.chatgpt.com/docs/pricing)
+
 ## How to repeat the measurement locally
 
-On a completed Windows **All chats** installation, run the read-only measurement tool against a parent whose direct children span the cutover. Substitute your local parent ID, UTC window and model. The tool reads a snapshot of the Codex thread index and another of the rollout store. It outputs aggregate counts and sizes. It expects the `state_5.sqlite` index and plain JSONL children with a recorded inheritance boundary.
+To reproduce the storage cutover comparison on a Windows **All chats** installation, run the read-only measurement tool against a parent whose direct children span the cutover. Substitute your local parent ID, UTC window and model. The tool reads a snapshot of the Codex thread index and another of the rollout store. It outputs aggregate counts and sizes. It expects the `state_5.sqlite` index and plain JSONL children with a recorded inheritance boundary.
 
 ~~~powershell
 python -B tools/measure_children.py YOUR_PARENT_CHAT_ID --from 2026-12-10T00:00:00Z --until 2026-12-10T21:10:00Z --model gpt-6-sol
@@ -58,7 +74,7 @@ On Desktop **26.1201.5006.0**, backend **0.174.0-alpha.17**, ordinary storage an
 
 The original comparison found median first-request inputs of 156,090 tokens (21 children, range 100,200–240,593) and 164,111 (12 children, range 101,410–219,349). Expanding the later group through Dec 11 at 15:09 UTC gave 87 direct Ultra children of the same parent. Their first requests reported 14,523,870 input tokens in total, including 14,433,536 cached input tokens (99.38%), and 38,970 output tokens including reasoning. These children received different tasks. The usage counters do not identify which cache entries came from the parent or itemize credits by transcript segment.
 
-A cache hit can reuse earlier computation while the prefix still counts as cached input. Passing an API `previous_response_id` can shorten the payload sent over the network, while the Responses API still bills prior input in the chain. ChildFix operates below both mechanisms. [Codex credit rates](https://learn.chatgpt.com/docs/pricing) · [OpenAI prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) · [Responses conversation state](https://developers.openai.com/api/docs/guides/conversation-state)
+A cache hit can reuse earlier computation while the prefix still counts as cached input. Passing an API `previous_response_id` can shorten the payload sent over the network, while the Responses API still bills prior input in the chain. The ChildFix storage provider shares local file blocks independently of these model-side mechanisms. [Codex credit rates](https://learn.chatgpt.com/docs/pricing) · [OpenAI prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) · [Responses conversation state](https://developers.openai.com/api/docs/guides/conversation-state)
 
 **Reducing repeated input in Codex.** A parent using MultiAgentV2 can request `fork_turns: "none"` when it spawns a worker. Give the worker a bounded objective, the relevant files or symbols, any essential decisions and one acceptance check. Group related items in one assignment and ask for short findings with file and line references. A fresh worker still receives its own instructions and task inputs. Full history is useful when a worker would have to reconstruct many prior decisions. [Codex spawn implementation](https://github.com/openai/codex/blob/55616cb8eac4e7e05162eed041442bc3e6854fba/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs#L246-L253) · [OpenAI subagent guide](https://learn.chatgpt.com/docs/agent-configuration/subagents?surface=app)
 

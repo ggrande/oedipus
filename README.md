@@ -12,7 +12,7 @@
 
 <h1 align="center">Oedipus ChildFix</h1>
 
-ChildFix saves disk space when Codex chats fork or spawn agents. Windows Desktop can read the full history of each chat while a local SQLite store keeps one copy of each identical block. ChildFix preserves the context that Codex sends to the model.
+ChildFix saves disk space when Codex chats fork or spawn agents. Windows Desktop can read the full history of each chat while a local SQLite store keeps one copy of each identical block. For independent work, an optional handoff setting also helps parent chats start workers with a short assignment.
 
 <p align="center">
   <a href="#getting-started">Install on Windows</a> ·
@@ -55,11 +55,17 @@ Use Windows x64 with Codex Desktop, the Codex CLI on your PATH, and a local NTFS
 
 Upgrading from a preview? Run `codex plugin marketplace upgrade oedipus`, then `codex plugin add childfix@oedipus`, and reopen **Set up**. The Installed tab should show **0.4.0**. Profiles using native v0.1 histories require **All chats** for stock Desktop.
 
-**Optional sub-agent handoffs.** In **Set up**, choose **Scoped** to give independent workers a small assignment with the goal, relevant files, key decisions and a completion check. The parent can pass full history when the task requires it. **Brief** also asks workers for concise findings that retain evidence and uncertainty. **Off** uses the usual Codex behavior. You can change this independently of storage or leave it unconfigured. Existing installations opt in through **Set up**. Review the ChildFix hooks under **Settings > Hooks** when prompted.
+### Scoped sub-agent handoffs
 
-The choice applies to local Windows Codex chats in the selected profile wherever the hooks are enabled and trusted. Codex receives the guidance on a new, resumed, cleared or forked chat, when a sub-agent starts, and after root context compaction. The model chooses the handoff on each delegation. This guides future requests and preserves existing transcripts. The plugin does not customize the hosted ChatGPT compactor. [Codex hook lifecycle](https://learn.chatgpt.com/docs/hooks#sessionstart)
+Codex already supports starting a worker without the parent transcript through `fork_turns="none"`. ChildFix 0.4.0 adds an opt-in preference that tells the parent when to use it. Choose **Scoped** in **Set up** to give independent workers the goal, relevant files, key decisions and a completion check. The parent can pass full history when earlier decisions are essential. **Brief** also asks workers for concise findings. **Off** uses the usual Codex behavior. [ChildFix handoff instruction](plugins/childfix/Handoffs.ps1) · [Codex spawn implementation](https://github.com/openai/codex/blob/097a2c3a077df104c771fd85e4707ed8030b0579/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs)
 
-**Optional compaction prompt.** On Codex providers that use the local compaction prompt, **Set up** can append a Caveman-style or experimental BabelTele-inspired instruction to your existing summary prompt. You can restore the original in the same workflow. The default OpenAI route on the tested Windows build uses remote compaction and ignores both prompt overrides. [Prompts, setup and reversal](plugins/childfix/skills/setup/compaction.md) · [Provider configuration](https://learn.chatgpt.com/docs/config-file/config-reference)
+Review the ChildFix hooks under **Settings > Hooks** when prompted. Trusted hooks in the selected Windows profile deliver the preference when a chat starts, resumes, clears or forks, when a sub-agent starts, and after root context compaction. The parent chooses how much history each worker needs. [Codex hook lifecycle](https://learn.chatgpt.com/docs/hooks#sessionstart)
+
+On one Windows profile, eight parents explicitly chose scoped handoffs for **58 of 58 workers** after receiving the instruction. In the busiest parent chat, median first-request input fell from **173,847 to 26,617 tokens (85% lower)** across two groups of 50 GPT-6 Sol workers. At published Standard-speed rates, those first requests totaled an estimated **52.19 and 25.81 credits**, respectively. The groups received different assignments. Whole-task cost and answer quality remain unmeasured. [Measurement method and token counts](docs/measurements.md#scoped-handoffs-in-live-chats)
+
+### Optional compaction prompt
+
+On Codex providers that use the local compaction prompt, **Set up** can append a Caveman-style or experimental BabelTele-inspired instruction to your existing summary prompt. You can restore the original in the same workflow. The default OpenAI route on the tested Windows build uses remote compaction and ignores both prompt overrides. [Prompts, setup and reversal](plugins/childfix/skills/setup/compaction.md) · [Provider configuration](https://learn.chatgpt.com/docs/config-file/config-reference)
 
 ## Architecture
 
